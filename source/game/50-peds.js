@@ -65,7 +65,8 @@ function initPeds() {
     PED.mesh[k] = m;
   }
   for (let i = 0; i < PED.MAX; i++) PED.list.push({ slot: i, active: false, pts: new Float32Array(45), model: -1, skin: null });
-  pskInit(); PED.skin = PSK.ok ? pskFamily(PSK.adults, 220) : null;   // real people (50s-pedskin.js)
+  pskInit(); humInit(); humNpcInit(); heroModelInit();   // real people (50s-pedskin.js), and the bodies made from the MakeHuman mesh (50h-human.js)
+  PED.skin = PSK.ok ? pskFamily([...PSK.adults, ...HUM.cops, ...HUM.beach, ...(HUM.hero >= 0 ? [HUM.hero] : [])], 220) : null;
   PED.list[0].reserved = true; // the player character
 }
 function pedsAddTo(parent) { for (const k in PED.mesh) parent.add(PED.mesh[k]); pskAddTo(PED.skin, parent); if (PED.skin) pskGearAddTo(parent); }

@@ -14,23 +14,25 @@ vec3 pskNormal(mat3 m, vec3 n) { vec3 c = mat3(cross(m[1], m[2]), cross(m[2], m[
 mat4 pskMat() { float b1 = floor(aBones / 16.0), b0 = aBones - b1 * 16.0; return pskBone(b0) * aW + pskBone(b1) * (1.0 - aW); }\n`;
 // the clothes (where the model's mask says) get each person's own hue and shade, rotated in YIQ so skin and faces stay put
 const PSK_FRAG = `#include <map_fragment>
-vec3 pc = diffuseColor.rgb; float pY = dot(pc, vec3(0.299, 0.587, 0.114)), pI = dot(pc, vec3(0.596, -0.274, -0.322)), pQ = dot(pc, vec3(0.211, -0.523, 0.312));
+vec4 pm = texture2D(pskMask, vUv); vec3 pc = diffuseColor.rgb;
+if (vPsk.w != 0.0) pc = mix(pc, vPsk.w < 0.0 ? pc * vec3(0.4, 0.34, 0.31) : min(pc * vec3(1.2, 1.13, 1.08), vec3(1.0)), abs(vPsk.w) * pm.g);   // skin tone (the bodies' masks say where the skin is)
+float pY = dot(pc, vec3(0.299, 0.587, 0.114)), pI = dot(pc, vec3(0.596, -0.274, -0.322)), pQ = dot(pc, vec3(0.211, -0.523, 0.312));
 float pcs = cos(vPsk.y), psn = sin(vPsk.y); vec2 pIQ = vec2(pI * pcs - pQ * psn, pI * psn + pQ * pcs);
 vec3 ph = max(vec3(pY + 0.956 * pIQ.x + 0.621 * pIQ.y, pY - 0.272 * pIQ.x - 0.647 * pIQ.y, pY - 1.106 * pIQ.x + 1.703 * pIQ.y) * vPsk.z, 0.0);
 ph = mix(ph, vPskT.rgb * clamp(pY * 4.0, 0.3, 1.6), vPskT.a);   // a uniform (police navy...): its colour, with the cloth's own folds and shading
-diffuseColor.rgb = mix(mix(pc, ph, texture2D(pskMask, vUv).r), vec3(0.32, 0.015, 0.012), vPsk.x);`;
+diffuseColor.rgb = mix(mix(pc, ph, pm.r), vec3(0.32, 0.015, 0.012), vPsk.x);`;
 function pskPatch(mat, fam, kind, mask) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.pskTex = fam.uTex; sh.uniforms.pskSize = fam.uSize;
     if (kind === 'std') sh.uniforms.pskMask = { value: mask };
-    let v = PSK_GLSL + (kind === 'std' ? 'varying vec3 vPsk;\nvarying vec4 vPskT;\n' : '') + sh.vertexShader;
+    let v = PSK_GLSL + (kind === 'std' ? 'varying vec4 vPsk;\nvarying vec4 vPskT;\n' : '') + sh.vertexShader;
     if (kind === 'depth') v = v.replace('#include <begin_vertex>', 'mat4 skM = pskMat();\nvec3 transformed = (skM * vec4(position, 1.0)).xyz;');
     else {
       v = v.replace('#include <beginnormal_vertex>', 'mat4 skM = pskMat();\nvec3 objectNormal = pskNormal(mat3(skM), normal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0).xyz; vPskT = pskTx(31.0);' : ''));
+        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0); vPskT = pskTx(31.0);' : ''));
     }
     sh.vertexShader = v;
-    if (kind === 'std') sh.fragmentShader = 'varying vec3 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
+    if (kind === 'std') sh.fragmentShader = 'varying vec4 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
   };
   mat.customProgramCacheKey = () => 'psk-' + kind;
   return mat;
@@ -105,6 +107,13 @@ function pskFamily(models, maxRows) {
   return F;
 }
 const _skI = new THREE.Matrix4();
+function pskSetGeo(S, base, map) {
+  const g = new THREE.BufferGeometry(), old = S.mesh.geometry;
+  for (const a in base.attributes) g.setAttribute(a, base.attributes[a]);
+  g.setIndex(base.index); g.boundingSphere = base.boundingSphere; g.setAttribute('aRow', S.row);
+  S.mesh.geometry = g; old.dispose();
+  if (map) { S.mesh.material.map = map; S.mesh.material.needsUpdate = true; }
+}
 function pskAddTo(F, parent) { if (F) for (const S of F.list) parent.add(S.mesh); }
 function pskGrow(F, rows) {
   const old = F.data, tex = F.tex;
@@ -188,7 +197,7 @@ function pskDraw(p, P, ends) {
   pskLimb(D, o, M, 4, 0, P, ends.uaR[0], ends.uaR[1], mu); pskLimb(D, o, M, 5, 4, P, ends.laR[0], ends.laR[1], mu);
   pskLimb(D, o, M, 6, 0, P, ends.ulL[0], ends.ulL[1], mu); pskLimb(D, o, M, 7, 6, P, ends.llL[0], ends.llL[1], mu);
   pskLimb(D, o, M, 8, 0, P, ends.ulR[0], ends.ulR[1], mu); pskLimb(D, o, M, 9, 8, P, ends.llR[0], ends.llR[1], mu);
-  D[o + 120] = p.blood || 0; D[o + 121] = p.hue || 0; D[o + 122] = p.shade || 1; D[o + 123] = 0;
+  D[o + 120] = p.blood || 0; D[o + 121] = p.hue || 0; D[o + 122] = p.shade || 1; D[o + 123] = p.tone || 0;
   const T = p.tint; if (T) { D[o + 124] = T[0]; D[o + 125] = T[1]; D[o + 126] = T[2]; D[o + 127] = T[3]; } else D[o + 127] = 0;
   const R = p.rag;
   if (R && R.splat) pskSquash(D, o, R.splat, B, px, pz);
@@ -230,20 +239,21 @@ function pskHotPass(hotMat) {
 // which model a new person wears (-1: the blocky look)
 function pskPick(kind) {
   if (!PSK.ok || settings.people === 'simple' || !PSK.adults.length) return -1;
+  if (kind === 'cop' && HUM.cops.length) return pick(HUM.cops);   // the police bodies, in uniform
   if (kind === 'cop' || kind === 'rider') { const ok = kind === 'cop' ? PSK_COP_OK : PSK_RIDER_OK, c = PSK.adults.filter(i => ok.includes(PSK.models[i].name)); return c.length ? pick(c) : -1; }   // (not the busker: his guitar is part of him)
   return kind === 'civ' ? pick(PSK.adults) : -1;
 }
 const PSK_COP_OK = ['fruit', 'drink'], PSK_RIDER_OK = ['fruit', 'drink', 'elderly'];
 // what they wear for who they are: police navy and the cap; now and then a cap or sunglasses on anyone else
 function pskDress(p, kind) {
-  if (kind === 'cop') { p.tint = pskTint('#1b2a4a', 1); p.hue = 0; p.shade = 1; p.gear = [{ id: 'pcap' }]; return; }
+  if (kind === 'cop') { if (!PSK.models[p.model].human) p.tint = pskTint('#1b2a4a', 1); else p.tone = rand(-0.75, 0.4); p.hue = 0; p.shade = 1; p.gear = [{ id: 'pcap' }]; return; }
   const g = []; if (Math.random() < 0.12) g.push({ id: 'cap', col: pick(['#1f3d6b', '#b3262b', '#202226', '#f2f2f2', '#3f5f45', '#d8b24a']) }); if (Math.random() < 0.14) g.push({ id: 'shades' });
   p.gear = g.length ? g : null;
 }
 // size the skeleton to the model: its height, its shoulder width
 function pskFit(p, mi, scale) {
   const M = PSK.models[mi]; p.model = mi;
-  p.scale = M.h / 1.83 * scale; p.mu = scale; p.fat = M.bind.shoulder / (0.21 * p.scale); p.blood = 0; p.tint = null; p.gear = null; pskLook(p);
+  p.scale = M.h / 1.83 * scale; p.mu = scale; p.fat = M.bind.shoulder / (0.21 * p.scale); p.blood = 0; p.tint = null; p.gear = null; p.tone = 0; pskLook(p);
 }
 // own clothes: a third keep the model's colours, the rest get a new hue; all get lighter or darker
 function pskLook(p) { p.hue = Math.random() < 0.3 ? 0 : rand(0.5, 5.8); p.shade = rand(0.65, 1.3); }

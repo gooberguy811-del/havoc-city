@@ -38,7 +38,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       q.mission = true; q.state = 'idle'; q.sp = 0; q.h = Math.PI; q.y = H.heightAt(q.x, q.z); out.push(q.slot);
     });
     window.__line = out; const c = out.slice(0, 2).map(s => H.PED.list[s]);
-    return { n: out.length, cops: c.map(q => ({ m: q.model >= 0 ? H.PSK.models[q.model].name : 'blocky', tint: !!q.tint, cap: !!(q.gear && q.gear[0].id === 'pcap') })) };
+    return { n: out.length, cops: c.map(q => ({ m: q.model >= 0 ? H.PSK.models[q.model].name : 'blocky', tint: !!q.tint || !!(q.model >= 0 && H.PSK.models[q.model].human), cap: !!(q.gear && q.gear[0].id === 'pcap') })) };
   });
   console.log('line-up', JSON.stringify(stage));
   ok(stage.n === 6, 'six people line up');
@@ -62,7 +62,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const B = await page.evaluate(() => {
     const H = window.__havoc, out = [];
     for (const body of ['bike', 'outlaw', 'mudslinger', 'zippy']) {
-      const v0 = H.spawnAI('traffic', 12, 50, false); if (!v0) continue;
+      let v0 = null; for (let k = 0; k < 40 && !v0; k++) v0 = H.spawnAI('traffic', 10, 45 + (k > 30 ? 20 : 0), false); if (!v0) { console.log('  no road for a bike'); continue; }
       const ai = v0.ai, x = v0.x, z = v0.z, h = v0.h; v0.remove();
       const v = new H.Vehicle(Object.assign(H.randomTrafficCfg(), { body }), 'traffic'); v.place(x, z, h, 7); v.ai = ai; H.VEH.list.push(v); out.push(H.VEH.list.length - 1);
     }

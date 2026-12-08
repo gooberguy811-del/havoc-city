@@ -10,7 +10,7 @@ const HERO_LOOK = { skin: '#c68863', hair: '#1b1410', shirt: '#2f6f4f', pants: '
 function heroShow(x, z, h, y) {
   const p = PED.list[0]; HERO.p = p;
   Object.assign(p, { active: true, isHero: true, reserved: true, cop: false, mission: false, state: 'walk', dead: false, rag: null, x, z, y: y != null ? y : heightAt(x, z), h, sp: 0, walk: 0, run: 0, phase: 0, scale: 1.02, fat: 1.1, loop: 0, corner: 0, dir: 1, panicCd: 0, fleeT: 0, waitT: 0, pend: null, deadT: 0, hits: 0 });
-  pedColors(p, HERO_LOOK);
+  pedColors(p, HERO_LOOK); heroDress(p);   // the real body, when people are real (50h-human.js)
   HERO.vy = 0; HERO.enter = null; G.onFoot = true; updateFocus();
 }
 function heroHide() { const p = PED.list[0]; if (p.active) hidePed(p); p.active = false; p.rag = null; G.onFoot = false; HERO.enter = null; }
