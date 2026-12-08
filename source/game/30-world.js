@@ -129,7 +129,7 @@ function genWorld(id) {
   W.stations = []; W.miniRects = []; W.mechs = []; W.forSale = [];
   genAirport(W, id);
   for (const [x, z, face] of GAS_SITES[id] || []) { const b = W.blocks.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1); if (b) { b.type = 'gas'; b.face = face; } }
-  markStoreBlocks(W, id); markDealerBlock(W, id); markConstructBlock(W, id); markSchoolBlocks(W, id);
+  markStoreBlocks(W, id); markDealerBlock(W, id); markConstructBlock(W, id); markSchoolBlocks(W, id); markLookBlocks(W, id);
   // ---------- fill blocks ----------
   for (const b of W.blocks) {
     if (b.type === 'city') cityBlock(W, b, rng);

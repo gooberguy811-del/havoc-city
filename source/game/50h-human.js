@@ -96,23 +96,29 @@ const HUM_HAIR = {
   spiky: { name: 'Spiky', off: 0.006 }, mohawk: { name: 'Mohawk', off: 0.0012 }, curly: { name: 'Curly', scale: 1.12 }, afro: { name: 'Afro', scale: 1.34 },
   bob: { name: 'Bob', off: 0.008 }, long: { name: 'Long', off: 0.008 }, ponytail: { name: 'Ponytail', off: 0.006 }, bun: { name: 'Bun', off: 0.006 }, pigtails: { name: 'Pigtails', off: 0.006 }
 };
+const HUM_HATS = { none: { name: 'No hat' }, cap: { name: 'Cap', price: 35 }, beanie: { name: 'Beanie', price: 30 }, bucket: { name: 'Bucket hat', price: 45 }, sunhat: { name: 'Sun hat', price: 50 }, cowboy: { name: 'Cowboy hat', price: 140 }, tophat: { name: 'Top hat', price: 260 } };
+const HUM_GLASSES = { none: { name: 'No glasses' }, shades: { name: 'Sunglasses', price: 60 }, specs: { name: 'Glasses', price: 120 }, aviators: { name: 'Aviators', price: 180 } };
+const HUM_ACCS = { chain: { name: 'Gold chain', price: 400, paint: 1 }, watch: { name: 'Watch', price: 250, paint: 2 }, earrings: { name: 'Earrings', price: 150 }, backpack: { name: 'Backpack', price: 90 } };
+const HUM_ACCCOLS = ['#d8b24a', '#c9ccd2', '#b87333', '#16171a', '#d22f3c', '#1f4fd1', '#3f5f45', '#e85a9b'];
 const HUM_BEARDS = { none: 'Clean shaven', stubble: 'Stubble', moustache: 'Moustache', goatee: 'Goatee', full: 'Full beard', chinstrap: 'Chinstrap' };
 const HUM_FACES = { '': 'Natural', oval: 'Oval', round: 'Round', square: 'Square', triangular: 'Heart' };
 const HUM_SKINS = ['#f3d4c0', '#ecc2a2', '#e0ac83', '#c68863', '#a86f4b', '#8d5a3b', '#6e4530', '#4f3124', '#3b241a'];
 const HUM_HAIRCOLS = ['#0f0d0c', '#2a1d16', '#4a3121', '#6b4a2b', '#a0703f', '#d9b45a', '#e8d6a0', '#a83a2a', '#d8d8d8', '#3a5fd0', '#e04f9f', '#3fb27f'];
 const HUM_EYECOLS = ['#4a2e1a', '#6b4a2b', '#3d6b8f', '#5c8a5a', '#8a7a4a', '#5a6e7a'];
 // the player's look when they first play (and what "your usual look" goes back to)
+const HUM_HAT_FLAT = ['quiff', 'spiky', 'mohawk', 'afro', 'curly', 'bun'];
 const HUM_SHOE_RECT = [0.885, 0.86, 0.99, 0.985];   // a free corner of the texture for the shoes
 const HUM_LOOK0 = {
   body: { g: 1, mu: 0.55, wt: 0.5, ht: 1.04, chest: 0, belly: 0, butt: 0, face: '', faceAmt: 0.6, headFat: 0 },
   skin: '#c68863', eyes: '#4a2e1a', hair: 'crew', hairCol: '#1b1410', beard: 'stubble', beardCol: '#1b1410', lips: '',
   top: 'tee', topCol: '#2f6f4f', topCol2: '#f2f2f2', topPat: 'plain', bot: 'jeans', botCol: '#2a3550', botCol2: '#f2f2f2', botPat: 'plain',
-  socks: 'crew', sockCol: '#f2f2f2', shoes: 'sneakers', shoeCol: '#f2f2f2', shoeCol2: '#d22f3c', under: '#202226', hat: 'none', hatCol: '#202226', glasses: 'none', acc: []
+  socks: 'crew', sockCol: '#f2f2f2', shoes: 'sneakers', shoeCol: '#f2f2f2', shoeCol2: '#d22f3c', under: '#202226', hat: 'none', hatCol: '#202226', glasses: 'none', acc: [], accCol: '#d8b24a', bagCol: '#2a3550'
 };
-const humLook = L => Object.assign(JSON.parse(JSON.stringify(HUM_LOOK0)), L || {}, { body: Object.assign({}, HUM_LOOK0.body, (L && L.body) || {}) });
+const humLook = L => { const C2 = JSON.parse(JSON.stringify(L || {})); return Object.assign(JSON.parse(JSON.stringify(HUM_LOOK0)), C2, { body: Object.assign({}, HUM_LOOK0.body, C2.body || {}) }); };
 
 // ---------- the mesh: body, scalp cap, skirt, eyes, shoes, hair ----------
 function humGeoBuild(P, N, L) {
+  if (L.hat && L.hat !== 'none' && HUM_HAT_FLAT.includes(L.hair)) L = Object.assign({}, L, { hair: 'crew' });   // tall hair is squashed flat under a hat
   const D = HUM.d, R = HUM.rects, nV = D.nV, pos = [], nrm = [], uv = [], bo = [], wt = [], zn = [];
   for (let i = 0; i < nV; i++) { const r = D.o[i] * 3; pos.push(P[r], P[r + 1], P[r + 2]); nrm.push(N[r], N[r + 1], N[r + 2]); uv.push(D.u[i * 2] / 65535, D.u[i * 2 + 1] / 65535); bo.push(D.b[i]); wt.push(D.w[i]); zn.push(D.z[i]); }
   const HS = HUM_HAIR[L.hair] || HUM_HAIR.crew, J = n => humJ(P, n);
@@ -262,7 +268,8 @@ function humGeoBuild(P, N, L) {
   const geo = [mk(0), mk(1)];
   // for hats and glasses: the crown (hair and all) and the eyes
   const el = J('l-upperlid'), hair2 = L.hair === 'afro' || L.hair === 'curly' ? capTop + (capTop - hc[1]) * ((HS.scale || 1) - 1) * 0.8 : capTop + (HS.off || 0) + (L.hair === 'bald' ? -0.004 : 0);
-  const head = { cx: hc[0], top: hair2, cz: hc[2], w: Math.max(0.15, capW * (HS.scale || 1) + 0.01), d: capD * (HS.scale || 1) + 0.02, eye: (el[1] + J('l-lowerlid')[1]) / 2 + 0.004, front: el[2] + 0.003, bot: lips[1] - 0.05 };
+  let bz = 1e9; const shY = J('l-shoulder')[1] - 0.12; for (let i = 0; i < D.nBody; i++) if (zn[i] === 0 && Math.abs(pos[i * 3 + 1] - shY) < 0.01 && Math.abs(pos[i * 3]) < 0.06) bz = Math.min(bz, pos[i * 3 + 2]);
+  const head = { back: [0, shY, bz < 1e8 ? bz : -0.05], bw: J('l-shoulder')[0] * 2, cx: hc[0], top: hair2, cz: hc[2], w: Math.max(0.15, capW * (HS.scale || 1) + 0.01), d: capD * (HS.scale || 1) + 0.02, eye: (el[1] + J('l-lowerlid')[1]) / 2 + 0.004, front: el[2] + 0.003, bot: lips[1] - 0.05 };
   return { geo, zn, pos, nrm, uv, idx0: lodIdx(0), head, hl: [hcz, eyeY, lipY], shoeH };
 }
 
@@ -275,7 +282,7 @@ uniform float uMode, uTop, uTopPat, uBot, uBotPat, uSock, uShoe, uBeard, uBra, u
 uniform vec3 uSkin, uLip, uHair, uBrow, uIris, uTopC, uTopC2, uBotC, uBotC2, uSockC, uShoeC, uShoeC2, uUnder, uBeardC;
 uniform vec3 jPel, jNeck, jSh, jEl, jWr, jHip, jKnee, jAnk, jEye, jLips, jChest;
 uniform vec4 rHair, rEye, rSkirt, rFace, rShoe; uniform float uShoeH;
-uniform sampler2D tMask; uniform float uHairOn; uniform vec3 uHL;
+uniform sampler2D tMask; uniform float uHairOn, uAcc; uniform vec3 uHL, uAccC;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.03) * 0.25 + noise(p * 4.01) * 0.125 + noise(p * 8.0) * 0.0625; }
@@ -386,6 +393,14 @@ void main() {
     }
   } else if (z > 8.5) { col = vec3(0.92); isSkin = 0.0; }
   if (cov) { col = cloth(pat(cc, cc2, cpat, p), p); isCloth = 1.0; isSkin = 0.0; }
+  if (mod(uAcc, 2.0) > 0.5 && z < 1.5) {   // a chain round the neck, hanging low in front
+    float yc = front > 0.5 ? jNeck.y - 0.085 + 14.0 * m.x * m.x : jNeck.y - 0.02, lk = step(0.5, fract((p.x + p.z) * 260.0));
+    if (abs(p.y - yc) < 0.0032 && m.x < 0.085) { col = uAccC * (0.75 + 0.45 * lk); isSkin = 0.0; isCloth = 0.0; }
+  }
+  if (mod(floor(uAcc / 2.0), 2.0) > 0.5 && z > 3.5 && z < 4.5 && p.x > 0.0) {   // a watch on the left wrist
+    float t = segT(m, jSh, jWr);
+    if (t > 0.935 && t < 0.975) { col = vec3(0.1); if (vN.z > 0.35 && t > 0.94 && t < 0.97) col = uAccC; isSkin = 0.0; isCloth = 0.0; }
+  }
   else if (z > 1.5 && z < 2.5) {   // the face: lips, lids, brows, beard
     vec4 fm = inR(vUv, rFace) ? texture2D(tMask, locR(vUv, rFace)) : vec4(0.0);
     col = mix(col, uLip, smoothstep(0.15, 0.7, fm.r) * 0.85);
@@ -432,7 +447,7 @@ function humBake(L, P, G, size, mode) {
     jPel: { value: J('pelvis') }, jNeck: { value: J('neck') }, jSh: { value: j('l-shoulder') }, jEl: { value: j('l-elbow') }, jWr: { value: j('l-hand') }, jHip: { value: j('l-upper-leg') },
     jKnee: { value: j('l-knee') }, jAnk: { value: j('l-ankle') }, jEye: { value: j('l-eye') }, jLips: { value: J('lips') }, jChest: { value: chest },
     rHair: { value: new THREE.Vector4(...R.hair) }, rEye: { value: new THREE.Vector4(...R.eye) }, rSkirt: { value: new THREE.Vector4(...R.skirt) }, rFace: { value: new THREE.Vector4(...HUM.faceRect) }, rShoe: { value: new THREE.Vector4(...HUM_SHOE_RECT) }, uShoeH: { value: G.shoeH },
-    tMask: { value: HUM.maskTex }, uHairOn: { value: L.hair === 'bald' ? 0 : 1 }, uHL: { value: new THREE.Vector3(...G.hl) }
+    tMask: { value: HUM.maskTex }, uHairOn: { value: L.hair === 'bald' ? 0 : 1 }, uAcc: { value: (L.acc || []).reduce((m, a) => m | ((HUM_ACCS[a] || {}).paint || 0), 0) }, uAccC: { value: hsrgb(L.accCol || '#d8b24a') }, uHL: { value: new THREE.Vector3(...G.hl) }
   };
   U.jEye.value.y = (humJ(P, 'l-upperlid')[1] + humJ(P, 'l-lowerlid')[1]) / 2; U.jEye.value.z = humJ(P, 'l-upperlid')[2];
   if (L.top === 'swimsuit') { U.uTop.value = 11; }
@@ -513,7 +528,7 @@ function humGear(L) {
   const g = [];
   if (L.hat && L.hat !== 'none') g.push({ id: L.hat, col: L.hatCol });
   if (L.glasses && L.glasses !== 'none') g.push({ id: L.glasses });
-  for (const a of L.acc || []) g.push({ id: a, col: L.accCol || '#d8b24a' });
+  for (const a of L.acc || []) if (!(HUM_ACCS[a] || {}).paint) g.push({ id: a, col: a === 'backpack' ? L.bagCol || '#2a3550' : L.accCol || '#d8b24a' });   // (the chain and watch are painted on)
   return g.length ? g : null;
 }
 function heroDress(p) {

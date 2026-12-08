@@ -563,6 +563,7 @@ window.addEventListener('keydown', e => {
   if (APP.mode === 'game' && GOD.open) { godKey(e); return; }   // so does the God menu
   if (APP.mode === 'game' && e.code === 'F1') e.preventDefault();   // not the browser's help page   // the spawn menu has the keyboard to itself
   if (APP.mode === 'game' && INV.open) { e.preventDefault(); if (!e.repeat) invKey(e.code); return; }   // the backpack screen has the keyboard to itself
+  if (APP.mode === 'game' && STYLE.open) { if (!e.repeat && e.code === 'Escape') styleClose(false); else if (!e.repeat && e.code === 'Enter') styleClose(true); return; }   // so does a shop's dressing room
   KEYS[e.code] = true;
   if (APP.mode === 'game' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (APP.mode === 'game' && e.ctrlKey && e.code !== 'KeyW') e.preventDefault();   // Ctrl is shift-lock: keep Ctrl+S, Ctrl+D... from reaching the browser
@@ -622,7 +623,7 @@ function initTouch() {
 }
 let padCamPrev = false, padPausePrev = false, padEnterPrev = false, padWpnPrev = false;
 function readInput(P) {
-  if (AC.view) {   // looking through the gunship's sight: the car waits, parked, and you stand still
+  if (AC.view || STYLE.open) {   // looking through the gunship's sight (or in a shop's dressing room): the car waits, parked, and you stand still
     ARMS.trigger = false; HERO.click = false;
     if (G.onFoot) Object.assign(HERO.in, { fwd: 0, turn: 0, mz: 0, mx: 0, sprint: false, jump: false, punch: false });
     else if (P) Object.assign(P.input, { throttle: 0, brake: 0, steer: 0, hand: 0, nitro: 0, park: 1, jet: 0 });
@@ -828,7 +829,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt); updateFood(dt); updateBeach(dt); updateTerms(dt);
+  updateShops(dt); updateStores(dt); styleUpdate(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt); updateFood(dt); updateBeach(dt); updateTerms(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   if (PED.skin && PED.skin.open) { bikeRiders(); pskEnd(PED.skin); }   // riders join the people drawn this frame (opened in updatePeds)
@@ -1045,7 +1046,7 @@ function boot() {
     deliverCarNear(x, z);
   };
   $('#pAbandon').onclick = () => { togglePause(false); abandonMission(); };
-  initSpawn();
+  initSpawn(); styleInit();
   initGod();
   const cv = renderer.domElement;
   // look around: right-drag with a mouse, or drag a finger on any empty part of the screen

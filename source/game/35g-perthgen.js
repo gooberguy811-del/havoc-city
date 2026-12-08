@@ -346,7 +346,7 @@ function perthLand(W, rng) {
     GAS_SITES.perth = []; put(GAS_SITES.perth, site(600, 505, 44, 36, T)); put(GAS_SITES.perth, site(960, 742, 44, 36, T));
     STORE_SITES.perth = [];
     for (const [px, py, w, d, types, kind] of [[722, 527, 30, 26, ['city', 'pshops'], 'gun'], [745, 574, 30, 26, ['city'], 'jewel'], [790, 470, 30, 26, ['city', 'pshops', 'phouse'], 'disguise'],
-      [712, 590, 40, 36, ['city'], 'bank'], [845, 580, 34, 30, T, 'mech']]) { const v = site(px, py, w, d, types); if (v) STORE_SITES.perth.push([...v, kind]); }
+      [712, 590, 40, 36, ['city'], 'bank'], [845, 580, 34, 30, T, 'mech'], [770, 500, 30, 26, ['city', 'pshops', 'phouse'], 'clothes'], [735, 548, 30, 26, ['city', 'pshops'], 'barber'], [700, 560, 30, 26, ['city', 'pshops'], 'surgeon']]) { const v = site(px, py, w, d, types); if (v) STORE_SITES.perth.push([...v, kind]); }
     DEALER_SITES.perth = site(990, 760, 44, 34, ['pshops', 'indus', 'phouse']);
     SCHOOL_SITES.perth = site(700, 420, 72, 48, ['phouse']);
   }

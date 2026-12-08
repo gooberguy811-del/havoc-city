@@ -289,7 +289,8 @@ function osmPlaces(W, rng) {
   }
   // stores: the real kind of shop where there is one, in or near the city
   STORE_SITES.perth = [];
-  for (const [kind, pk, ax, az, w, d] of [['gun', 'hunt', -400, 30, 30, 26], ['jewel', 'jewel', -100, 150, 30, 26], ['disguise', 'clothes', -1500, -1700, 30, 26], ['bank', 'bank', 0, 100, 40, 36], ['mech', 'mech', 1500, -600, 34, 30]]) {
+  for (const [kind, pk, ax, az, w, d] of [['gun', 'hunt', -400, 30, 30, 26], ['jewel', 'jewel', -100, 150, 30, 26], ['disguise', 'clothes', -1500, -1700, 30, 26], ['bank', 'bank', 0, 100, 40, 36], ['mech', 'mech', 1500, -600, 34, 30],
+    ['clothes', 'clothes', 250, -150, 30, 26], ['barber', 'pharmacy', -300, 350, 30, 26], ['surgeon', 'hospital', 600, 600, 30, 26]]) {
     let s = null; for (const p of osmPoi(W, pk, ax, az, 3000, 8)) { s = osmSite(W, p.x, p.z, w, d, { R: 160 }); if (s) break; }
     if (!s) s = osmSite(W, ax, az, w, d, { R: 900 });
     if (s) { STORE_SITES.perth.push([s.cx, s.cz, s.face, kind]); block(s, 'city'); }

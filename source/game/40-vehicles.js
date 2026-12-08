@@ -99,7 +99,7 @@ class Vehicle {
       const pc = this.onGround || this.tumble || this.flipped ? this.hc : 0.62;
       this.model.pivot.rotation.x = this.pitch + this.pit - this.wh; this.model.pivot.position.y = pc + Math.sin(this.wh) * this.st.wb / 2; this.model.inner.position.y = -pc;
       this.model.pivot.rotation.z = this.roll + this.bikeLean; this.model.body.rotation.z = 0;
-      this.riderReal = ridden && !!this.ai && !!PED.skin && settings.people !== 'simple' && !!this.model.riderPts;   // a real person rides it (bikeRiders)
+      this.riderReal = ridden && (!!this.ai || (this === G.player && heroReal() && !CAM.fpBike)) && !!PED.skin && settings.people !== 'simple' && !!this.model.riderPts;   // a real person rides it (bikeRiders): an AI rider, or you
       const showRider = ridden && !this.riderReal && !(this === G.player && CAM.fpBike);
       if (this.model.rider.visible !== showRider) this.model.rider.visible = showRider;
     } else {

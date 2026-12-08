@@ -533,6 +533,10 @@ function updatePeds(dt) {
 // ---------- real people on the motorbikes ----------
 // Each AI bike carries its rider (a model, colours and a helmet); the pose comes from the bike (riderPts, body space)
 function riderMake(v) {
+  if (v === G.player && heroReal()) {   // you, in your own clothes (and your own hat, if any)
+    const L = HERO.look, r = { skin: PED.skin, model: HUM.hero, mu: L.body.ht || 1, pts: new Float32Array(45), blood: 0 };
+    pskFit(r, HUM.hero, r.mu); r.hue = 0; r.shade = 1; r.tone = 0; r.gear = humGear(L); return r;
+  }
   const mi = pskPick(v.police ? 'cop' : 'rider'), r = { skin: PED.skin, model: mi, mu: rand(0.95, 1.03), pts: new Float32Array(45), blood: 0 };
   if (mi < 0) return r;
   pskFit(r, mi, r.mu); pskDress(r, v.police ? 'cop' : 'civ');
@@ -544,6 +548,7 @@ function bikeRiders() {
   const cx = camera.position.x, cz = camera.position.z, dr = QUALITY[settings.quality].draw * 0.75;
   for (const v of VEH.list) {
     if (!v.riderReal || (v.x - cx) ** 2 + (v.z - cz) ** 2 > dr * dr) continue;
+    const who = v === G.player ? 'you' : 'ai'; if (v.rp && v.rpWho !== who) v.rp = null; v.rpWho = who;   // a new rider: a new body
     const r = v.rp || (v.rp = riderMake(v)); if (r.model < 0) continue;
     const b = v.model.body; b.updateWorldMatrix(true, false);
     const e = b.matrixWorld.elements, L = v.model.riderPts, P = r.pts;
@@ -554,5 +559,5 @@ function bikeRiders() {
 // the rider comes off (thrown, or pulled off): the person on the ground is the one who was riding, helmet and all
 function riderOff(v, q) {
   const r = v.rp; v.rp = null; if (!q || !r || r.model < 0 || !q.skin) return;
-  pskFit(q, r.model, r.mu); q.hue = r.hue; q.shade = r.shade; q.tint = r.tint; q.gear = r.gear;
+  pskFit(q, r.model, r.mu); q.hue = r.hue; q.shade = r.shade; q.tint = r.tint; q.gear = r.gear; q.tone = r.tone || 0;
 }

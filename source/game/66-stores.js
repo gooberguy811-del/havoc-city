@@ -17,8 +17,13 @@ const STORE_LOOK = {
   jewel: { name: 'Gilt & Gem', sign: 'FINE JEWELLERY', fg: '#ffe7a3', bg: '#14121a', wall: '#efe6d8', fascia: '#14121a', floor: '#3a3340', icon: '◆', col: '#5ad1ff' },
   disguise: { name: 'Quick Change', sign: 'DISGUISES', fg: '#ff9ae3', bg: '#2b1640', wall: '#e8e1f0', fascia: '#4a2470', floor: '#b9b2a8', icon: 'D', col: '#c38aff' },
   bank: { name: 'City Savings Bank', sign: 'CITY SAVINGS BANK', fg: '#f4e7c0', bg: '#1d2f4d', wall: '#e7e2d6', fascia: '#1d2f4d', floor: '#cfc8b8', icon: 'B', col: '#ffd24a' },
-  mech: { name: 'Fix & Flip', sign: 'REPAIR · RESPRAY', fg: '#7fe3ff', bg: '#1a1d22', wall: '#b9bec4', fascia: '#e4572e', floor: '#55585e', icon: '🔧', col: '#7fe3ff' }
+  mech: { name: 'Fix & Flip', sign: 'REPAIR · RESPRAY', fg: '#7fe3ff', bg: '#1a1d22', wall: '#b9bec4', fascia: '#e4572e', floor: '#55585e', icon: '🔧', col: '#7fe3ff' },
+  clothes: { name: 'Thread & Co', sign: 'CLOTHES · SHOES · HATS', fg: '#ffffff', bg: '#1f3b5a', wall: '#f3efe8', fascia: '#1f3b5a', floor: '#c9b79c', icon: 'C', col: '#6fb7ff' },
+  barber: { name: 'Sharp Cuts', sign: 'BARBER · HAIR', fg: '#ffffff', bg: '#b3262b', wall: '#efe9e0', fascia: '#1d2f4d', floor: '#3a3a3a', icon: '✂', col: '#ff7a7a' },
+  surgeon: { name: 'New You Clinic', sign: 'COSMETIC SURGERY', fg: '#0d5c63', bg: '#e8f7f6', wall: '#f4f8f8', fascia: '#0d5c63', floor: '#dfe7e8', icon: '✚', col: '#3fd0c9' }
 };
+const STORE1 = ['gun', 'jewel', 'disguise', 'clothes', 'barber', 'surgeon'];   // the walk-in kinds (one shop on its own block)
+const LOOK_SHOPS = ['clothes', 'barber', 'surgeon'];
 const MECH_COST = 100, DISGUISE_COST = 150, BANK_ROB_TIME = 12;
 const MECH = { list: [], fade: 0, el: null };
 const GARMENT = ['#d22f3c', '#f5b700', '#1f4fd1', '#1e8a4c', '#ff6a13', '#7b2fbe', '#f2f2f2', '#121316', '#e85a9b', '#0fb5c9', '#8a9199', '#a3c639'];
@@ -27,7 +32,21 @@ const GARMENT = ['#d22f3c', '#f5b700', '#1f4fd1', '#1e8a4c', '#ff6a13', '#7b2fbe
 function markStoreBlocks(W, id) {
   for (const [x, z, face, type] of STORE_SITES[id] || []) {
     const b = W.blocks.find(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-    if (b && b.type !== 'gas') { if (type === 'gun' || type === 'jewel' || type === 'disguise') { b.type = 'store1'; b.store = type; } else b.type = type; b.face = face; }
+    if (b && b.type !== 'gas') { if (STORE1.includes(type)) { b.type = 'store1'; b.store = type; } else b.type = type; b.face = face; }
+  }
+}
+// the clothes store, barber and surgeon: on maps that don't place them, the nearest free city blocks to the disguise shop
+function markLookBlocks(W, id) {
+  const S = STORE_SITES[id]; if (!S || id === 'perth') return;
+  const d0 = S.find(q => q[3] === 'disguise') || S[0]; if (!d0) return;
+  const used = [];
+  for (const kind of LOOK_SHOPS) {
+    if (S.some(q => q[3] === kind)) continue;
+    const c = W.blocks.filter(b => (b.type === 'city' || b.type === 'shops' || b.type === 'house') && b.x1 - b.x0 >= 30 && b.z1 - b.z0 >= 30 && !used.includes(b))
+      .sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - d0[0], (a.z0 + a.z1) / 2 - d0[1]) - Math.hypot((b.x0 + b.x1) / 2 - d0[0], (b.z0 + b.z1) / 2 - d0[1]));
+    const b = c[0]; if (!b) continue; used.push(b);
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, dx = d0[0] - cx, dz = d0[1] - cz;   // the shopfront faces the disguise shop's way
+    b.type = 'store1'; b.store = kind; b.face = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'x1' : 'x0') : (dz > 0 ? 'z1' : 'z0');
   }
 }
 // a walk-in store: glass shopfront with a door, three walls, and a roof + fascia that hide while you are inside
@@ -64,7 +83,7 @@ function storeShell(W, F, h, o) {
 // one walk-in store (gun / jewellery / disguise) with its interior
 function storeUnit(W, F, h, kind, u, v, w, rng) {
   const pick = a => a[(rng() * a.length) | 0];
-  const K = storeShell(W, F, h, { kind, u, v, w, d: 11, door: kind === 'disguise' ? -3 : kind === 'gun' ? 3 : 0 });
+  const K = storeShell(W, F, h, { kind, u, v, w, d: 11, door: kind === 'disguise' || kind === 'clothes' ? -3 : kind === 'gun' ? 3 : kind === 'barber' ? -4 : 0 });
   const { rec, S, SB, P } = K, hs = w / 2 - 0.3;
     if (kind === 'gun') {
       S(-hs, 6.2, hs - 2, 7.0, 0, 0.95, '#3b3530'); S(-hs, 6.15, hs - 1.95, 7.05, 0.95, 1.03, '#22252b'); SB(-hs, 6.15, hs - 1.95, 7.05, 1.05);
@@ -87,6 +106,26 @@ function storeUnit(W, F, h, kind, u, v, w, rng) {
       for (let r = 0; r < 3; r++) S(-hs + 0.3, 10.36, hs - 0.3, 10.4, 1.4 + r * 0.55, 1.44 + r * 0.55, '#e8c45a');
       S(-hs, 2, -hs + 0.08, 9, 1.0, 3.0, '#a9c9d9'); S(hs - 0.08, 2, hs, 9, 1.0, 3.0, '#a9c9d9');
       [rec.kx, rec.kz] = P(0, 9.85);
+    } else if (kind === 'barber') {
+      for (let a = 0; a < 8; a++) for (let c = 0; c < 4; c++) if ((a + c) % 2) S(-hs + a * hs / 4, 0.3 + c * 2.6, -hs + (a + 1) * hs / 4, 0.3 + (c + 1) * 2.6, 0.03, 0.04, '#e9e4da');   // chequered floor
+      S(-hs + 0.2, 10.36, hs - 0.2, 10.4, 1.0, 2.6, '#bfe3f2'); S(-hs + 0.2, 10.3, hs - 0.2, 10.42, 0.85, 0.95, '#6b4a33');   // the mirror wall and its shelf
+      for (const s of [-hs + 2.4, 0, hs - 2.4]) {   // three chairs facing the mirror
+        S(s - 0.2, 8.6, s + 0.2, 9.0, 0, 0.45, '#c9ccd2'); S(s - 0.35, 8.45, s + 0.35, 9.15, 0.45, 0.62, '#8a1c22'); S(s - 0.35, 9.05, s + 0.35, 9.2, 0.62, 1.4, '#8a1c22');
+        S(s - 0.42, 8.5, s - 0.35, 9.1, 0.62, 0.8, '#c9ccd2'); S(s + 0.35, 8.5, s + 0.42, 9.1, 0.62, 0.8, '#c9ccd2'); SB(s - 0.42, 8.45, s + 0.42, 9.2, 1.4);
+      }
+      S(-hs, 1.2, -hs + 0.6, 5.4, 0, 0.5, '#2a3550'); S(-hs, 1.2, -hs + 0.15, 5.4, 0.5, 1.1, '#2a3550'); SB(-hs, 1.2, -hs + 0.6, 5.4, 0.6);   // the waiting bench
+      S(hs - 2.6, 2.2, hs, 3.0, 0, 1.0, '#1d2f4d'); S(hs - 2.65, 2.15, hs, 3.05, 1.0, 1.06, '#efe9e0'); SB(hs - 2.65, 2.15, hs, 3.05, 1.06);   // the till
+      for (let k = 0; k < 9; k++) S(-0.09, -0.42, 0.09, -0.3, 0.6 + k * 0.25, 0.72 + k * 0.25, k % 3 === 0 ? '#b3262b' : k % 3 === 1 ? '#f2f2f2' : '#1f4fd1');   // a striped pole by the door
+      [rec.kx, rec.kz] = P(hs - 1.3, 3.8); [rec.mx, rec.mz] = P(0, 7.7);
+    } else if (kind === 'surgeon') {
+      S(-hs, 10.3, hs, 10.4, 0, 2.0, '#cfe9e7');   // a mint wall at the back
+      S(-hs, 3.0, -hs + 2.8, 3.9, 0, 1.05, '#0d5c63'); S(-hs, 2.95, -hs + 2.85, 3.95, 1.05, 1.12, '#f4f8f8'); SB(-hs, 2.95, -hs + 2.85, 3.95, 1.12);   // reception
+      S(hs - 0.7, 1.0, hs, 4.8, 0, 0.45, '#9fb3b6'); S(hs - 0.25, 1.0, hs, 4.8, 0.45, 1.0, '#9fb3b6'); SB(hs - 0.7, 1.0, hs, 4.8, 0.55);   // the waiting couch
+      S(-1.0, 7.6, 1.0, 8.4, 0, 0.7, '#c9ccd2'); S(-1.1, 7.5, 1.1, 8.5, 0.7, 0.82, '#e8f7f6'); S(-1.1, 8.25, 1.1, 8.5, 0.82, 1.05, '#e8f7f6'); SB(-1.1, 7.5, 1.1, 8.5, 0.85);   // the treatment couch
+      S(1.6, 8.6, 1.66, 8.66, 0, 2.2, '#c9ccd2'); S(1.1, 8.2, 1.7, 8.8, 2.2, 2.3, '#c9ccd2'); S(1.15, 8.25, 1.65, 8.75, 2.12, 2.2, '#fffbe8');   // the lamp
+      S(-hs + 0.2, 6.0, -hs + 0.3, 9.0, 1.0, 2.3, '#f2f2f2'); for (let k = 0; k < 3; k++) S(-hs + 0.3, 6.3 + k * 0.95, -hs + 0.32, 6.95 + k * 0.95, 1.3, 2.0, k === 1 ? '#3fd0c9' : '#e7c6b2');   // before-and-after posters
+      for (const s of [-hs + 0.5, hs - 0.5]) { S(s - 0.25, 9.6, s + 0.25, 10.1, 0, 0.5, '#e8f7f6'); S(s - 0.35, 9.5, s + 0.35, 10.2, 0.5, 1.6, '#3f8f4e'); }
+      [rec.kx, rec.kz] = P(-hs + 1.4, 4.6); [rec.mx, rec.mz] = P(-hs + 1.4, 2.0);
     } else {
       for (const [s, t] of [[-hs + 2.2, 3.6], [-hs + 2.2, 6.6], [1.4, 3.6]]) {
         S(s - 1.6, t - 0.05, s + 1.6, t + 0.05, 1.55, 1.62, '#c9ccd2'); S(s - 1.6, t - 0.05, s - 1.5, t + 0.05, 0, 1.6, '#c9ccd2'); S(s + 1.5, t - 0.05, s + 1.6, t + 0.05, 0, 1.6, '#c9ccd2');
@@ -322,7 +361,12 @@ function disguise(usual) {
 function storeInside(st, ctl, dt) {
   const kb = k => APP.touch ? '' : `<kbd>${k}</kbd> `;
   const c = st.clerk, alive = c && c.active && !c.dead && !c.rag;
-  if (st.kind === 'gun' || st.kind === 'disguise' || st.kind === 'dealer') {
+  if (LOOK_SHOPS.includes(st.kind)) {
+    const near = alive && Math.hypot(ctl.x - st.mx, ctl.z - st.mz) < 1.8;
+    if (near && !STYLE.open && !STYLE.cool) styleOpen(st);
+    if (!near) STYLE.cool = false;
+    SHOP.prompt = STYLE.open ? '' : alive ? (st.kind === 'barber' ? 'Walk up to a chair for a new haircut' : st.kind === 'surgeon' ? 'Walk up to reception to see the surgeon' : 'Walk up to the counter to try things on') : 'Nobody is serving';
+  } else if (st.kind === 'gun' || st.kind === 'disguise' || st.kind === 'dealer') {
     const near = alive && Math.hypot(ctl.x - st.mx, ctl.z - st.mz) < 2.1;
     if (near) { if (MENU.st !== st) openMenu(st); SHOP.menu = st; SHOP.prompt = APP.touch ? 'Tap an item to buy it' : `${kb('1')}–${kb(String(MENU.items.length))}or click to buy`; }
     else SHOP.prompt = alive ? (st.kind === 'dealer' ? 'Walk up to the desk to buy a car. Sell stolen cars in the WE BUY CARS bay outside' : 'Walk up to the counter to shop') : 'Nobody is serving';

@@ -198,6 +198,9 @@ function bmInfo(h) {
         gun: ['Gun shop', 'Weapons, ammo and body armour. Walk in to browse.'],
         jewel: ['Jewellery store', 'Smash the display cases and grab the jewels. The alarm goes straight to the police.'],
         disguise: ['Disguise shop', `A new outfit for ${$$m(DISGUISE_COST)} makes the police lose track of you.`],
+        clothes: ['Clothes store', 'Tops, bottoms, shoes, socks, hats, glasses and accessories. Try them on before you pay. A new look makes the police lose track of you.'],
+        barber: ['Barber', 'Haircuts, hair colour and beards. A new look makes the police lose track of you.'],
+        surgeon: ['Plastic surgeon', 'Change your body: woman or man, height, muscle, weight, chest, belly, face shape, skin tone and eye colour.'],
         bank: ['Bank', `Keep the teller covered for ${BANK_ROB_TIME} seconds to empty the vault. Expect a big police response.`],
         dealer: ['Car dealership', 'Buy cars and bikes, delivered out front. Drive a stolen car onto the lot to sell it. They will not buy your own car or one they sold you.'],
         mech: ['Mechanic', `Stop in the bay for a ${$$m(MECH_COST)} repair and respray. If you are wanted, the police lose track of you too.`]

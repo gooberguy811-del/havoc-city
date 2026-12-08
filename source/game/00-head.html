@@ -406,6 +406,38 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 #buyNote:empty{display:none}
 #ui.touch .buyItem kbd{display:none}
 #ui.touch #buy{top:auto;bottom:calc(var(--bottom) + 150px);right:50%;transform:translateX(50%);width:min(320px,62vw);padding:8px}
+#style{position:absolute;z-index:6;right:var(--gutter-r,24px);top:50%;transform:translateY(-50%);width:min(380px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px;background:rgba(18,21,28,.97);border-radius:6px;padding:12px;pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#style .stHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#style .stHead b{font-family:var(--display);font-weight:400;letter-spacing:.06em;text-transform:uppercase;font-size:18px;color:var(--sodium)}
+#styleCash{color:#47d18c;font-weight:700;font-size:13px}
+#styleTabs{display:flex;flex-wrap:wrap;gap:4px}
+#styleTabs button,#style .stView button,#styleLeave{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:4px;color:inherit;font:inherit;font-size:13px;padding:5px 9px;cursor:pointer}
+#styleTabs button.on{background:rgba(255,178,30,.22);border-color:rgba(255,178,30,.7);color:#fff}
+#styleBody{overflow:auto;min-height:0;flex:1 1 auto;padding-right:2px}
+#styleBody h4{margin:10px 0 5px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.stOpts{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.stOpt{display:flex;justify-content:space-between;gap:6px;align-items:center;text-align:left;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:7px 9px;color:inherit;font:inherit;cursor:pointer}
+.stOpt b{font-size:13px;font-weight:600}
+.stOpt em{font-style:normal;font-size:12px;font-weight:700;color:#47d18c}
+.stOpt:hover{background:rgba(255,178,30,.14)}
+.stOpt.on{background:rgba(255,178,30,.22);border-color:rgba(255,178,30,.75)}
+.stPats{grid-template-columns:repeat(3,1fr)}
+.stSw{display:flex;flex-wrap:wrap;gap:5px}
+.stSw button{width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+.stSw button.on{border-color:#ffb21e;box-shadow:0 0 0 2px rgba(255,178,30,.45)}
+.stSl{display:grid;grid-template-columns:88px 1fr;align-items:center;column-gap:8px;margin:7px 0;font-size:13px}
+.stSl input{width:100%}
+.stSl small{grid-column:2;color:var(--muted);font-size:11px;text-align:center;margin-top:-2px}
+#styleNote{color:var(--muted);font-size:12px}
+#styleNote:empty{display:none}
+#style .stView{display:flex;gap:5px}
+#style .stView #styleUndo{margin-left:auto}
+#style .stFoot{display:flex;align-items:center;gap:6px}
+#styleCost{flex:1;font-weight:800;font-size:16px;color:#fff}
+#stylePay{background:#1e8a4c;border:0;border-radius:4px;color:#fff;font:inherit;font-weight:700;padding:8px 14px;cursor:pointer}
+#stylePay:disabled{opacity:.45;cursor:default}
+#ui.touch #style{top:auto;bottom:8px;right:50%;transform:translateX(50%);width:min(560px,96vw);max-height:50vh;padding:8px}
+#ui.touch #style kbd{display:none}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:5}
 #vignette{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 58%,rgba(0,0,0,.32) 100%)}
 #minimap{pointer-events:auto;cursor:pointer}
@@ -596,6 +628,14 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="bench" hidden role="dialog" aria-label="Workbench"><div class="ihead"><b>Workbench</b><span>Fit attachments to your guns</span><button type="button" aria-label="Close">&#x2715;</button></div><p>Attachments come from crates and the gun store. Taking one off puts it back in your backpack.</p><div id="benchList"></div></div>
     <div id="rob" hidden><b>Robbing the store</b><div class="bar"><i id="robBar"></i></div></div>
     <div id="buy" hidden><b id="buyTitle"></b><div id="buyList"></div><small id="buyNote"></small></div>
+    <div id="style" hidden role="dialog" aria-labelledby="styleTitle">
+      <div class="stHead"><b id="styleTitle"></b><span id="styleCash"></span></div>
+      <div id="styleTabs" role="tablist"></div>
+      <div id="styleBody"></div>
+      <small id="styleNote"></small>
+      <div class="stView"><button id="styleL" type="button" aria-label="Turn left">⟲</button><button id="styleView" type="button">Close-up</button><button id="styleR" type="button" aria-label="Turn right">⟳</button><button id="styleUndo" type="button">Undo all</button></div>
+      <div class="stFoot"><span id="styleCost"></span><button id="styleLeave" type="button">Leave <kbd>Esc</kbd></button><button id="stylePay" type="button">Pay</button></div>
+    </div>
     <div id="fade" aria-hidden="true"></div>
     <div id="vignette" aria-hidden="true" hidden></div>
     <div id="chat" hidden><div id="chatLog" aria-live="polite"></div><form id="chatForm" hidden><input id="chatIn" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Say something to everyone here" aria-label="Chat message"><button type="submit">Send</button></form><div id="chatQuick" hidden></div><button id="chatBtn" type="button">💬 Chat <kbd>T</kbd></button></div>

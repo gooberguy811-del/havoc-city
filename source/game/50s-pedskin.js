@@ -202,7 +202,7 @@ function pskDraw(p, P, ends) {
   const R = p.rag;
   if (R && R.splat) pskSquash(D, o, R.splat, B, px, pz);
   S.row.array[S.n++] = r;
-  if (p.gear && !(R && R.det && R.det.head)) pskGearDraw(p, M, D, o);
+  if (p.gear) pskGearDraw(p, M, D, o, R && R.det && R.det.head ? 'body' : null);
   // dismembered: the limb flies on its own instance; on the body it shrinks into the stump
   if (R && R.det) for (const name in R.det) {
     const bones = PSK_LIMB_BONES[name], j = LIMBS[name].j, ni = name === 'head' ? R.ends.head[0] : R.ends[LIMBS[name].mesh][0];
@@ -210,7 +210,7 @@ function pskDraw(p, P, ends) {
     const o2 = r2 * PSK.W * 4;
     D.copyWithin(o2, o, o + PSK.W * 4);
     for (let k = 0; k < 10; k++) if (!bones.includes(k)) pskCollapse(D, o2 + k * 12, P[ni * 3], P[ni * 3 + 1], P[ni * 3 + 2]);
-    if (name === 'head' && p.gear) pskGearDraw(p, M, D, o2);   // the hat goes with the head
+    if (name === 'head' && p.gear) pskGearDraw(p, M, D, o2, 'head');   // the hat goes with the head
     for (const k of bones) pskCollapse(D, o + k * 12, P[j * 3], P[j * 3 + 1], P[j * 3 + 2]);
     S.row.array[S.n++] = r2;
   }
@@ -264,8 +264,11 @@ function pskLook(p) { p.hue = Math.random() < 0.3 ? 0 : rand(0.5, 5.8); p.shade 
 const PSK_GEAR = { pieces: {}, list: [], ok: false };
 const PSK_WEAR = {   // what each thing is made of: [piece, tinted with the wearer's colour]
   pcap: [['pcap', false]], helmet: [['helmet', true], ['visor', false]], sunhat: [['sunhat', false], ['hatband', true]],
-  cap: [['cap', true]], shades: [['shades', false]]
+  cap: [['cap', true]], shades: [['shades', false]],
+  beanie: [['beanie', true]], bucket: [['bucket', true]], cowboy: [['cowboy', true], ['cowband', false]], tophat: [['tophat', false], ['topband', true]],
+  specs: [['specs', false]], aviators: [['aviators', false]], earrings: [['earrings', true]], backpack: [['backpack', true], ['straps', false]]
 };
+const PSK_GEAR_AT = { shades: 'eyes', specs: 'eyes', aviators: 'eyes', earrings: 'eyes', backpack: 'back', straps: 'back' };   // where each piece sits (the rest: the crown)
 function pskGearGeo(id) {
   const parts = [], col = (g, hex) => { const c = C(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); return g; };
   const at = (g, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz))); return g; };
@@ -293,41 +296,90 @@ function pskGearGeo(id) {
   } else if (id === 'shades') {   // around the eyes
     for (const s of [-1, 1]) { col(at(new THREE.BoxGeometry(0.056, 0.036, 0.008), s * 0.034, 0, 0.004), '#0e1013'); col(at(new THREE.BoxGeometry(0.006, 0.008, 0.11), s * 0.07, 0.008, -0.05), '#22252b'); }
     col(at(new THREE.BoxGeometry(0.15, 0.01, 0.01), 0, 0.014, 0.004), '#22252b');
+  } else if (id === 'beanie') {   // a knitted dome pulled down over the ears, with a turned-up cuff
+    col(at(new THREE.SphereGeometry(0.112, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2 + 0.25), 0, -0.07, -0.006, 0, 0, 0, 1.0, 1.05, 1.08), '#ffffff');
+    col(at(new THREE.CylinderGeometry(0.112, 0.11, 0.04, 18, 1, true), 0, -0.1, -0.006, 0, 0, 0, 1.03, 1, 1.1), '#e8e8e8');
+  } else if (id === 'bucket') {   // a soft crown and a brim that slopes down
+    col(at(new THREE.LatheGeometry([[0.0, 0.03], [0.09, 0.03], [0.104, 0.0], [0.11, -0.06], [0.112, -0.075], [0.16, -0.105], [0.165, -0.11]].map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.035, -0.006, 0, 0, 0, 1, 1, 1.06), '#ffffff');
+  } else if (id === 'cowboy') {   // a pinched crown, and a wide brim curled up at the sides
+    col(at(new THREE.LatheGeometry([[0.0, 0.075], [0.05, 0.068], [0.085, 0.085], [0.102, 0.06], [0.11, -0.02], [0.112, -0.055]].map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.02, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#ffffff');
+    const br = new THREE.RingGeometry(0.1, 0.25, 26, 2); br.rotateX(-Math.PI / 2); const q = br.attributes.position;
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), r = Math.hypot(x, z), side = Math.abs(x) / (r || 1); q.setY(i, Math.pow(Math.max(0, r - 0.13), 2) * 5 * side * side); }
+    col(at(br, 0, -0.075, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#f4f4f4');
+    const under = br.clone(); under.rotateX(Math.PI); under.scale(1, -1, 1); col(at(under, 0, -0.0765, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#e2e2e2');
+  } else if (id === 'cowband') {
+    col(at(new THREE.CylinderGeometry(0.1125, 0.1128, 0.022, 22, 1, true), 0, -0.062, -0.006, 0, 0, 0, 0.93, 1, 1.11), '#2a1d16');
+  } else if (id === 'tophat') {
+    col(at(new THREE.CylinderGeometry(0.098, 0.092, 0.17, 20), 0, 0.02, -0.006, 0, 0, 0, 1, 1, 1.12), '#16171a');
+    col(at(new THREE.CylinderGeometry(0.098, 0.098, 0.004, 20), 0, 0.106, -0.006, 0, 0, 0, 1, 1, 1.12), '#16171a');
+    col(at(new THREE.CylinderGeometry(0.155, 0.155, 0.01, 24), 0, -0.068, -0.006, 0, 0, 0, 1, 1, 1.12), '#16171a');
+  } else if (id === 'topband') {
+    col(at(new THREE.CylinderGeometry(0.0945, 0.0945, 0.03, 20, 1, true), 0, -0.045, -0.006, 0, 0, 0, 1.01, 1, 1.13), '#ffffff');
+  } else if (id === 'specs') {   // thin rectangular frames
+    for (const s of [-1, 1]) {
+      for (const [w, h, x, y] of [[0.05, 0.005, 0, 0.016], [0.05, 0.005, 0, -0.016], [0.005, 0.036, -0.025, 0], [0.005, 0.036, 0.025, 0]]) col(at(new THREE.BoxGeometry(w, h, 0.005), s * 0.034 + x, y, 0.004), '#1a1b1e');
+      col(at(new THREE.BoxGeometry(0.018, 0.005, 0.005), s * 0.067, 0.012, 0.004), '#1a1b1e');
+      col(at(new THREE.BoxGeometry(0.005, 0.005, 0.11), s * 0.076, 0.012, -0.05, 0, -s * 0.05, 0), '#1a1b1e');
+    }
+    col(at(new THREE.BoxGeometry(0.02, 0.004, 0.005), 0, 0.01, 0.004), '#1a1b1e');
+  } else if (id === 'aviators') {   // gold wire frames and dark teardrop lenses
+    for (const s of [-1, 1]) {
+      const pts = [];
+      for (let k = 0; k < 28; k++) { const t = k / 28 * Math.PI * 2, sn = Math.sin(t), lo = sn < 0 ? 1 : 0; pts.push(new THREE.Vector2(s * (0.036 + Math.cos(t) * 0.029 + lo * sn * 0.007), -0.002 + sn * (lo ? 0.03 : 0.021))); }
+      col(at(new THREE.ShapeGeometry(new THREE.Shape(pts)), 0, 0, 0.006), '#24282e');
+      col(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v => new THREE.Vector3(v.x, v.y, 0.0065)), true), 40, 0.0019, 4, true), '#c9a23a');
+      col(at(new THREE.BoxGeometry(0.012, 0.004, 0.004), s * 0.069, 0.014, 0.005), '#c9a23a');
+      col(at(new THREE.BoxGeometry(0.004, 0.004, 0.11), s * 0.076, 0.014, -0.05, 0, -s * 0.05, 0), '#c9a23a');
+    }
+    col(at(new THREE.BoxGeometry(0.024, 0.003, 0.004), 0, 0.019, 0.006), '#c9a23a');
+    col(at(new THREE.BoxGeometry(0.03, 0.003, 0.004), 0, 0.006, 0.007), '#c9a23a');
+  } else if (id === 'earrings') {   // studs on both lobes (around the eyes' anchor: the ears are back and down from it)
+    for (const s of [-1, 1]) { col(at(new THREE.SphereGeometry(0.0055, 8, 6), s * 0.082, -0.037, -0.122), '#ffffff'); col(at(new THREE.TorusGeometry(0.009, 0.0016, 4, 12), s * 0.083, -0.05, -0.122, 0, Math.PI / 2, 0), '#ffffff'); }
+  } else if (id === 'backpack') {   // on the back of the torso (its anchor: between the shoulder blades, z out of the back)
+    col(at(new THREE.BoxGeometry(0.26, 0.34, 0.12), 0, -0.07, -0.06), '#ffffff');
+    col(at(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 14, 1, false, 0, Math.PI), 0, 0.1, -0.06, Math.PI / 2, 0, Math.PI / 2, 1, 1, 0.98), '#ffffff');
+    col(at(new THREE.BoxGeometry(0.2, 0.13, 0.05), 0, -0.14, -0.13), '#e6e6e6');
+  } else if (id === 'straps') {
+    for (const s of [-1, 1]) { col(at(new THREE.BoxGeometry(0.035, 0.36, 0.012), s * 0.075, 0.02, 0.005, -0.15), '#1c1d20'); col(at(new THREE.BoxGeometry(0.035, 0.012, 0.19), s * 0.075, 0.155, 0.085), '#1c1d20'); }
+    col(at(new THREE.BoxGeometry(0.2, 0.02, 0.13), 0, -0.21, -0.06), '#1c1d20');
   }
   const g = mergeGeos(parts); g.computeVertexNormals(); return g;
 }
 function pskGearInit() {
   if (PSK_GEAR.ok) return; PSK_GEAR.ok = true;
-  for (const id of ['pcap', 'helmet', 'visor', 'sunhat', 'hatband', 'cap', 'shades']) {
-    const glossy = id === 'helmet' || id === 'visor' || id === 'shades';
+  for (const id of ['pcap', 'helmet', 'visor', 'sunhat', 'hatband', 'cap', 'shades', 'beanie', 'bucket', 'cowboy', 'cowband', 'tophat', 'topband', 'specs', 'aviators', 'earrings', 'backpack', 'straps']) {
+    const glossy = id === 'helmet' || id === 'visor' || id === 'shades' || id === 'aviators' || id === 'earrings';
     const mesh = new THREE.InstancedMesh(pskGearGeo(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: glossy ? 0.25 : 0.8, metalness: glossy ? 0.1 : 0 }), 320);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(320 * 3).fill(1), 3);
     mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false;
-    const P = { id, mesh, n: 0, eyes: id === 'shades' }; PSK_GEAR.pieces[id] = P; PSK_GEAR.list.push(P);
+    const P = { id, mesh, n: 0, at: PSK_GEAR_AT[id] || 'crown' }; PSK_GEAR.pieces[id] = P; PSK_GEAR.list.push(P);
   }
 }
 function pskGearAddTo(parent) { pskGearInit(); for (const P of PSK_GEAR.list) parent.add(P.mesh); }
 function pskGearBegin() { for (const P of PSK_GEAR.list) P.n = 0; }
 function pskGearEnd() { for (const P of PSK_GEAR.list) { const m = P.mesh; m.count = P.n; m.visible = P.n > 0; if (P.n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } } }
-// where a piece sits on this model (its head box): the top of the head, or the eyes
-function pskGearAnchor(M, eyes) {
-  const k = eyes ? 'eyesM' : 'crownM'; if (M[k]) return M[k];
+// where a piece sits on this model (its head box): the top of the head, the eyes, or the back (on the torso bone)
+function pskGearAnchor(M, at) {
+  const k = at + 'M'; if (M[k]) return M[k];
   const H = M.head, fix = PSK_HEADFIX[M.name] || {}, s = (H.w / 0.17) * (fix.s || 1), sz = (H.d / 0.21) * (fix.sz || 1);
-  const m = new THREE.Matrix4();
-  if (eyes) m.compose(new THREE.Vector3(H.cx, H.eye + (fix.ey || 0), H.front + (fix.ez || 0)), new THREE.Quaternion(), new THREE.Vector3(s * (fix.es || 1), s * (fix.es || 1), s * (fix.es || 1)));
+  const m = new THREE.Matrix4(), eyes = at === 'eyes';
+  if (at === 'back') { const B = H.back || [H.cx, H.bot - 0.2, H.cz - 0.12], k = (H.bw || 0.34) / 0.34; m.compose(new THREE.Vector3(B[0], B[1], B[2]), new THREE.Quaternion(), new THREE.Vector3(k, k, k)); }
+  else if (eyes) m.compose(new THREE.Vector3(H.cx, H.eye + (fix.ey || 0), H.front + (fix.ez || 0)), new THREE.Quaternion(), new THREE.Vector3(s * (fix.es || 1), s * (fix.es || 1), s * (fix.es || 1)));
   else m.compose(new THREE.Vector3(H.cx, H.top + (fix.ty || 0), H.cz + (fix.tz || 0)), new THREE.Quaternion(), new THREE.Vector3(s, s, sz));
   return (M[k] = m);
 }
 const PSK_HEADFIX = {};   // per-model nudges, metres
-const _skG = new THREE.Matrix4(), _skG2 = new THREE.Matrix4(), _skGC = new THREE.Color();
-function pskGearDraw(p, M, D, o) {
-  const b = o + 12;   // the head bone, rows of a 3x4
+const _skG = new THREE.Matrix4(), _skTo = new THREE.Matrix4(), _skG2 = new THREE.Matrix4(), _skGC = new THREE.Color();
+function pskGearDraw(p, M, D, o, only) {   // only: 'head' (a head on its own) or 'body' (a body without its head)
+  const b = o + 12, t = o;   // the head bone and the torso, rows of a 3x4
   _skG.set(D[b], D[b + 1], D[b + 2], D[b + 3], D[b + 4], D[b + 5], D[b + 6], D[b + 7], D[b + 8], D[b + 9], D[b + 10], D[b + 11], 0, 0, 0, 1);
+  _skTo.set(D[t], D[t + 1], D[t + 2], D[t + 3], D[t + 4], D[t + 5], D[t + 6], D[t + 7], D[t + 8], D[t + 9], D[t + 10], D[t + 11], 0, 0, 0, 1);
   for (const w of p.gear) {
     const list = PSK_WEAR[w.id]; if (!list) continue;
     for (const [pid, tinted] of list) {
       const P = PSK_GEAR.pieces[pid]; if (!P || P.n >= 320) continue;
-      _skG2.multiplyMatrices(_skG, pskGearAnchor(M, P.eyes)); P.mesh.setMatrixAt(P.n, _skG2);
+      const back = P.at === 'back'; if (only && (only === 'head') === back) continue;
+      _skG2.multiplyMatrices(back ? _skTo : _skG, pskGearAnchor(M, P.at)); P.mesh.setMatrixAt(P.n, _skG2);
       if (tinted) _skGC.set(w.col || '#ffffff').convertSRGBToLinear(); else _skGC.setRGB(1, 1, 1);
       P.mesh.setColorAt(P.n, _skGC); P.n++;
     }
