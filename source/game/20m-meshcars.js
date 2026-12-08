@@ -5,7 +5,7 @@
 const MESH_BODY = {
   m_sedan: { mesh: 'sedan', name: 'Family Sedan', blurb: 'Comfortable four-door saloon. Not fast, not slow, never noticed.', stats: { top: 52, acc: 11.5, grip: 0.96, mass: 1400, hp: 105 } },
   m_hatch: { mesh: 'hatch', name: 'Hatchback', blurb: 'Small and light. Darts through gaps and parks anywhere.', stats: { top: 50, acc: 12, grip: 1.05, mass: 1100, hp: 90 } },
-  m_taxi: { mesh: 'taxi', name: 'City Taxi', blurb: 'Yellow cab with a roof sign. Built to survive the night shift.', stats: { top: 52, acc: 11.5, grip: 0.96, mass: 1450, hp: 115 }, fixedPaint: true },
+  m_taxi: { mesh: 'taxi', name: 'City Taxi', blurb: 'Yellow cab with a roof sign. Built to survive the night shift.', stats: { top: 52, acc: 11.5, grip: 0.96, mass: 1450, hp: 115 }, fixedPaint: true, unlock: 'accountant' },
   m_suv: { mesh: 'suv', name: 'SUV', blurb: 'Tall, heavy family wagon. Pushes small cars out of the way.', stats: { top: 50, acc: 11, grip: 0.9, mass: 1900, hp: 140 } },
   m_pickup: { mesh: 'pickup', name: 'Work Pickup', blurb: 'Tradie ute with an open tray. Tough and a bit lazy in corners.', stats: { top: 50, acc: 11, grip: 0.88, mass: 2000, hp: 150 } },
   m_van: { mesh: 'van', name: 'Delivery Van', blurb: 'Boxy panel van. Slow, roomy, and hits like a fridge.', stats: { top: 44, acc: 9, grip: 0.85, mass: 2300, hp: 165 } },

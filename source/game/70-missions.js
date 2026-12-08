@@ -121,6 +121,8 @@ function chainDef(id) {
 }
 for (const id of Object.keys(CONSTRUCT_SITES)) if (MISSIONS[id]) { const d = chainDef(id); if (d) MISSIONS[id].push(d); }
 const MIS = { unlocked: store.get('havoc.unlocked', {}) || {}, defs: [], active: null, idx: 0, s: null, timeLeft: 0, cash: +store.get('havoc.cash', 0) || 0, done: store.get('havoc.done', {}) || {}, group: null, givers: [], car: null, objText: '', objX: null, objZ: null, block: null, jumpBest: 0, mat: null };
+if (MIS.done.snatch && !MIS.unlocked.accountant) { MIS.unlocked.accountant = true; store.set('havoc.unlocked', MIS.unlocked); }   // finished The Accountant before the taxi needed it
+if (bodyLocked(carCfg.body)) { carCfg.body = CAR_DEF.body; carCfg.paint = CAR_DEF.paint; saveCar(); }   // a saved ride that is now locked goes back to the stock car
 function initMissionVisuals() {
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 36, 1, true); cyl.translate(0, 0.5, 0);
   const ring = new THREE.PlaneGeometry(1, 1); ring.rotateX(-Math.PI / 2);

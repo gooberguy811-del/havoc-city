@@ -149,7 +149,7 @@ function updateKids(dt) {
 function snatchDef() {
   const b = W.blocks.find(q => q.type === 'bank'), hide = HIDEOUTS[W.id]; if (!b || !hide) return null;
   const F = gsFrame(b, b.face || 'z0'), at = gsPt(F, F.W * 0.3, 1.6), road = gsPt(F, F.W * 0.3, -5), giver = gsPt(F, -F.W * 0.42, 1.6);
-  return { id: 'snatch', name: 'The Accountant', reward: 2200, giver,
+  return { id: 'snatch', name: 'The Accountant', reward: 2200, giver, unlock: 'accountant',
     blurb: 'A mob accountant has been skimming the books. The boss wants a word. Pick him up outside the bank, lose the police his bodyguards call, and drop him at the warehouse.',
     steps: [{ t: 'goto', car: true, at: road, r: 9, text: 'Drive to the bank' },
       { t: 'pickup', at: at, who: 'accountant', text: 'Grab the accountant', lost: 'The accountant was killed', got: 'The accountant is in the back seat' },
