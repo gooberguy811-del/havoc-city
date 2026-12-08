@@ -36,6 +36,7 @@ function humShape(S) {
   };
   const tri = v => { const lo = Math.max(0, 1 - v * 2), hi = Math.max(0, v * 2 - 1); return [lo, 1 - lo - hi, hi]; };   // min / average / max, as MakeHuman blends them
   const Mu = tri(clamp(S.mu, 0, 1)), Wt = tri(clamp(S.wt, 0, 1)), K = 'lah', g = clamp(S.g, 0, 1);
+  add('mR', g); add('fR', 1 - g);   // the young man or woman (MakeHuman's own base body is neither)
   for (const [gk, gw] of [['m', g], ['f', 1 - g]]) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) add(gk + K[a] + K[b], gw * Mu[a] * Wt[b]);
   add(S.chest > 0 ? 'cupH' : 'cupL', Math.abs(S.chest || 0)); add(S.belly > 0 ? 'bellyH' : 'bellyL', Math.abs(S.belly || 0)); add(S.butt > 0 ? 'buttH' : 'buttL', Math.abs(S.butt || 0));
   if (S.face) add('head_' + S.face, S.faceAmt == null ? 0.6 : S.faceAmt);
