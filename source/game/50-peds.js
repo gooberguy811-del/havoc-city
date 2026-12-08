@@ -68,7 +68,7 @@ function initPeds() {
   pskInit(); PED.skin = PSK.ok ? pskFamily(PSK.adults, 220) : null;   // real people (50s-pedskin.js)
   PED.list[0].reserved = true; // the player character
 }
-function pedsAddTo(parent) { for (const k in PED.mesh) parent.add(PED.mesh[k]); pskAddTo(PED.skin, parent); }
+function pedsAddTo(parent) { for (const k in PED.mesh) parent.add(PED.mesh[k]); pskAddTo(PED.skin, parent); if (PED.skin) pskGearAddTo(parent); }
 function hidePed(p) {
   const s = p.slot, M = PED.mesh;
   M.head.setMatrixAt(s, _zeroM); M.hair.setMatrixAt(s, _zeroM); M.torso.setMatrixAt(s, _zeroM);
@@ -88,7 +88,7 @@ function initPed(p, x, z, kind) {
   Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
-  const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); }   // a real person
+  const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); pskDress(p, kind); }   // a real person
 }
 // ---------- keeping off the road ----------
 const _prq = [];
@@ -520,7 +520,6 @@ function updatePeds(dt) {
     if (far) { hidePed(p); continue; }
     if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
   }
-  pskEnd(PED.skin);
   if (G.onFoot) updateFocus();
   // slots are handed out lowest-first, so only draw (and upload) up to the highest one in use, not all of PED.MAX
   let top = -1; for (const p of PED.list) if (p.active && p.slot > top) top = p.slot;
@@ -528,4 +527,31 @@ function updatePeds(dt) {
     const m = PED.mesh[k], per = m.count0 / PED.list.length, n = (top + 1) * per;
     m.count = n; m.instanceMatrix.updateRange.offset = 0; m.instanceMatrix.updateRange.count = n * 16; m.instanceMatrix.needsUpdate = true;
   }
+}
+
+// ---------- real people on the motorbikes ----------
+// Each AI bike carries its rider (a model, colours and a helmet); the pose comes from the bike (riderPts, body space)
+function riderMake(v) {
+  const mi = pskPick(v.police ? 'cop' : 'rider'), r = { skin: PED.skin, model: mi, mu: rand(0.95, 1.03), pts: new Float32Array(45), blood: 0 };
+  if (mi < 0) return r;
+  pskFit(r, mi, r.mu); pskDress(r, v.police ? 'cop' : 'civ');
+  r.gear = [{ id: 'helmet', col: v.police ? '#f4f4f4' : pick(['#121316', '#121316', '#f2f2f2', '#b3262b', '#1f3d6b', '#d8b24a', '#3f5f45']) }];
+  return r;
+}
+function bikeRiders() {
+  const F = PED.skin; if (!F || !F.open) return;
+  const cx = camera.position.x, cz = camera.position.z, dr = QUALITY[settings.quality].draw * 0.75;
+  for (const v of VEH.list) {
+    if (!v.riderReal || (v.x - cx) ** 2 + (v.z - cz) ** 2 > dr * dr) continue;
+    const r = v.rp || (v.rp = riderMake(v)); if (r.model < 0) continue;
+    const b = v.model.body; b.updateWorldMatrix(true, false);
+    const e = b.matrixWorld.elements, L = v.model.riderPts, P = r.pts;
+    for (let i = 0; i < 15; i++) { const x = L[i * 3], y = L[i * 3 + 1], z = L[i * 3 + 2]; P[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+    pskDraw(r, P, ENDS_DEF);
+  }
+}
+// the rider comes off (thrown, or pulled off): the person on the ground is the one who was riding, helmet and all
+function riderOff(v, q) {
+  const r = v.rp; v.rp = null; if (!q || !r || r.model < 0 || !q.skin) return;
+  pskFit(q, r.model, r.mu); q.hue = r.hue; q.shade = r.shade; q.tint = r.tint; q.gear = r.gear;
 }

@@ -357,10 +357,18 @@ function buildBikeModel(cfg, opts = {}) {
   const visor = new THREE.Mesh(bx(0.2, 0.08, 0.05, 0, sh[1] + 0.25, sh[2] + 0.2), MAT.glass[2]);
   for (const m of [shirt, pants, helmet]) m.castShadow = true;
   rider.add(shirt, pants, skin, helmet, visor); rider.userData = { shirt, pants, skin, helmet }; rider.visible = false;
+  // the same pose as a people skeleton (head, neck, shoulders, elbows, hands, pelvis, hips, knees, feet) for a real rider
+  const riderPts = new Float32Array(45), rp = (i, q) => { riderPts[i * 3] = q[0]; riderPts[i * 3 + 1] = q[1]; riderPts[i * 3 + 2] = q[2]; };
+  rp(0, [0, sh[1] + 0.25 * Math.cos(a * 0.5), sh[2] + 0.25 * Math.sin(a * 0.5) + 0.04]); rp(1, sh); rp(8, hip);
+  for (let k = 0; k < 2; k++) {
+    const s = k ? -1 : 1, S0 = [s * 0.19, sh[1] - 0.05, sh[2]], H = hands[k], E = [(S0[0] + H[0]) / 2 + s * 0.08, (S0[1] + H[1]) / 2 - 0.1, (S0[2] + H[2]) / 2];
+    const Hp = [s * 0.1, hip[1] - 0.02, hip[2]], Pg = [s * 0.19, ST.peg[0] + 0.04, ST.peg[1]], K = [s * 0.2, Math.max(Hp[1], Pg[1]) + 0.1, (Hp[2] + Pg[2]) / 2 + 0.26];
+    rp(2 + k, S0); rp(4 + k, E); rp(6 + k, H); rp(9 + k, Hp); rp(11 + k, K); rp(13 + k, Pg);
+  }
   let neon = null;
   if (cfg.neon && cfg.neon !== 'off') { const ng = new THREE.PlaneGeometry(0.7, B.L - 0.1); ng.rotateX(-Math.PI / 2); neon = new THREE.Mesh(ng, neonMat(cfg.neon)); neon.position.y = 0.035; neon.renderOrder = 3; root.add(neon); }
   const d = { L: B.L, W: B.W, H: 1.55, front: B.L / 2, rear: -B.L / 2, wr: wrR, wb: B.wb, track: 0.2 };
-  return { root, pivot, inner, body, paintMesh, stripeMesh, glassMesh, trimMesh, headMesh, tailMesh, bumperF, bumperR, wheels, tailMat, dims: d, hc, police: !!opts.police, neon, ownTail: !!opts.ownTail, deformables: [paintMesh, trimMesh], rider, bike: true, eye: ST.eye };
+  return { root, pivot, inner, body, paintMesh, stripeMesh, glassMesh, trimMesh, headMesh, tailMesh, bumperF, bumperR, wheels, tailMat, dims: d, hc, police: !!opts.police, neon, ownTail: !!opts.ownTail, deformables: [paintMesh, trimMesh], rider, riderPts, bike: true, eye: ST.eye };
 }
 function buildCarModel(cfg, opts = {}) {
   if (BODIES[cfg.body] && BODIES[cfg.body].bike) return buildBikeModel(cfg, opts);

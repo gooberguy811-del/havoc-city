@@ -99,7 +99,8 @@ class Vehicle {
       const pc = this.onGround || this.tumble || this.flipped ? this.hc : 0.62;
       this.model.pivot.rotation.x = this.pitch + this.pit - this.wh; this.model.pivot.position.y = pc + Math.sin(this.wh) * this.st.wb / 2; this.model.inner.position.y = -pc;
       this.model.pivot.rotation.z = this.roll + this.bikeLean; this.model.body.rotation.z = 0;
-      const showRider = ridden && !(this === G.player && CAM.fpBike);
+      this.riderReal = ridden && !!this.ai && !!PED.skin && settings.people !== 'simple' && !!this.model.riderPts;   // a real person rides it (bikeRiders)
+      const showRider = ridden && !this.riderReal && !(this === G.player && CAM.fpBike);
       if (this.model.rider.visible !== showRider) this.model.rider.visible = showRider;
     } else {
       this.model.pivot.rotation.x = this.pitch + this.pit + sagP;
@@ -333,7 +334,7 @@ function bikeThrow(v, power) {
     HERO.hp -= dmg; HERO.hurtT = 1; HERO.lastCause = 'bike'; HERO.lastHurt = GT;
     if (HERO.hp <= 0) { HERO.hp = 0; p.dead = true; playerDown('wasted', 'Thrown from your motorbike'); } else feed('You came off the bike!', 'red');
   } else if (v.ai) {
-    const q = spawnPedAt(v.x, v.z, v.police ? 'cop' : 'civ');
+    const q = spawnPedAt(v.x, v.z, v.police ? 'cop' : 'civ'); riderOff(v, q);
     if (q) { q.y = v.y + 0.9; toRagdoll(q, v.vx * 0.85, v.vz * 0.85, 3.5 + sp * 0.22, null); if (sp > 14) killPed(q, v.lastPlayerHit > GT - 2); }
     v.ai = null; v.kind = 'parked'; v.abandoned = true; v.abandonT = GT;
   } else if (v.kind !== 'parked') return;

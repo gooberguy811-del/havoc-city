@@ -149,8 +149,17 @@ function beachSpawn(s) {
   else if (p.bmode === 'sit') { p.h = s.h; p.x -= Math.sin(s.h) * 0.3; p.z -= Math.cos(s.h) * 0.3; }
   else p.h = s.h + rand(-1, 1);
   p.y = sw ? SWIM_Y : heightAt(p.x, p.z); p.bT = rand(2, 8); p.bh = p.h;
-  if (Math.random() < 0.85) beachColors(p, sw);
+  if (p.model >= 0) beachDress(p, sw); else if (Math.random() < 0.85) beachColors(p, sw);
   return true;
+}
+// a real person at the beach: summer colours, and a sun hat, cap or sunglasses
+function beachDress(p, swim) {
+  p.hue = rand(0, 6.28); p.shade = rand(1.0, 1.4);
+  if (Math.random() < 0.35) p.tint = pskTint(pick(SWIM_COLS), rand(0.45, 0.75));   // a bright print over the clothes' own folds
+  const g = [], r = Math.random();
+  if (!swim && r < 0.3) g.push({ id: 'sunhat', col: pick(SWIM_COLS) }); else if (!swim && r < 0.45) g.push({ id: 'cap', col: pick(SWIM_COLS) });
+  if (Math.random() < 0.45) g.push({ id: 'shades' });
+  p.gear = g.length ? g : null;
 }
 function beachFree(s) {
   const p = s.ped; s.ped = null; if (!p) return;

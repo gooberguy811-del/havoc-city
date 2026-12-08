@@ -94,7 +94,7 @@ function enterVehicle(v) {
   const dp = doorPoint(v);
   if (v.ai) {
     const cop = v.police;
-    const q = spawnPedAt(dp.x, dp.z, cop ? 'cop' : 'civ');
+    const q = spawnPedAt(dp.x, dp.z, cop ? 'cop' : 'civ'); if (v.bike) riderOff(v, q);
     if (q) { q.h = v.h + Math.PI / 2; toRagdoll(q, Math.cos(v.h) * 3.2, -Math.sin(v.h) * 3.2, 3.2, null); q.dead = false; }
     if (cop) { addHeat(1.2, 2, true); feed('You stole a police cruiser', 'red'); }
     else { addHeat(0.5, 0, false); feed((v.bike ? 'Knocked the rider off a ' : 'Carjacked a ') + ((BODIES[v.cfg.body] || {}).name || 'car')); }

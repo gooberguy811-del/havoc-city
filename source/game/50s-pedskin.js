@@ -17,19 +17,20 @@ const PSK_FRAG = `#include <map_fragment>
 vec3 pc = diffuseColor.rgb; float pY = dot(pc, vec3(0.299, 0.587, 0.114)), pI = dot(pc, vec3(0.596, -0.274, -0.322)), pQ = dot(pc, vec3(0.211, -0.523, 0.312));
 float pcs = cos(vPsk.y), psn = sin(vPsk.y); vec2 pIQ = vec2(pI * pcs - pQ * psn, pI * psn + pQ * pcs);
 vec3 ph = max(vec3(pY + 0.956 * pIQ.x + 0.621 * pIQ.y, pY - 0.272 * pIQ.x - 0.647 * pIQ.y, pY - 1.106 * pIQ.x + 1.703 * pIQ.y) * vPsk.z, 0.0);
+ph = mix(ph, vPskT.rgb * clamp(pY * 4.0, 0.3, 1.6), vPskT.a);   // a uniform (police navy...): its colour, with the cloth's own folds and shading
 diffuseColor.rgb = mix(mix(pc, ph, texture2D(pskMask, vUv).r), vec3(0.32, 0.015, 0.012), vPsk.x);`;
 function pskPatch(mat, fam, kind, mask) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.pskTex = fam.uTex; sh.uniforms.pskSize = fam.uSize;
     if (kind === 'std') sh.uniforms.pskMask = { value: mask };
-    let v = PSK_GLSL + (kind === 'std' ? 'varying vec3 vPsk;\n' : '') + sh.vertexShader;
+    let v = PSK_GLSL + (kind === 'std' ? 'varying vec3 vPsk;\nvarying vec4 vPskT;\n' : '') + sh.vertexShader;
     if (kind === 'depth') v = v.replace('#include <begin_vertex>', 'mat4 skM = pskMat();\nvec3 transformed = (skM * vec4(position, 1.0)).xyz;');
     else {
       v = v.replace('#include <beginnormal_vertex>', 'mat4 skM = pskMat();\nvec3 objectNormal = pskNormal(mat3(skM), normal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0).xyz;' : ''));
+        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0).xyz; vPskT = pskTx(31.0);' : ''));
     }
     sh.vertexShader = v;
-    if (kind === 'std') sh.fragmentShader = 'varying vec3 vPsk;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
+    if (kind === 'std') sh.fragmentShader = 'varying vec3 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
   };
   mat.customProgramCacheKey = () => 'psk-' + kind;
   return mat;
@@ -69,13 +70,22 @@ function pskInit() {
   for (const [name, D] of Object.entries(PED_MODELS)) {
     const map = loader.load(D.tex); map.encoding = THREE.sRGBEncoding; map.anisotropy = 4;
     const mask = D.mask ? loader.load(D.mask) : new THREE.DataTexture(new Uint8Array(4), 1, 1);
-    PSK.models.push({ name, h: D.h, geo: D.lod.map(pskGeo), bind: pskBind(D), map, mask });
+    const M = { name, h: D.h, geo: D.lod.map(pskGeo), bind: pskBind(D), map, mask }; M.head = pskHeadBox(M.geo[0]); PSK.models.push(M);
     if (name === 'child') PSK.child = PSK.models.length - 1; else PSK.adults.push(PSK.models.length - 1);
   }
 }
+// the head's size and place in the model (hair and all), from the vertices that move with the head: where hats and glasses go
+function pskHeadBox(g) {
+  const P = g.attributes.position.array, Bn = g.attributes.aBones.array, Wt = g.attributes.aW.array, xs = [], ys = [], zs = [];
+  for (let i = 0; i < Bn.length; i++) { const b0 = Bn[i] & 15, b1 = Bn[i] >> 4, w = Wt[i] / 255; if ((b0 === 1 && w > 0.6) || (b1 === 1 && w < 0.4)) { xs.push(P[i * 3]); ys.push(P[i * 3 + 1]); zs.push(P[i * 3 + 2]); } }
+  const q = (a, f) => { a.sort((u, v) => u - v); return a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))]; };
+  if (xs.length < 20) return { cx: 0, top: 1.7, cz: 0, w: 0.17, d: 0.21, eye: 1.6, front: 0.1 };
+  const x0 = q(xs, 0.02), x1 = q(xs, 0.98), z0 = q(zs, 0.02), z1 = q(zs, 0.98), y0 = q(ys, 0.02), y1 = q(ys, 0.995);
+  return { cx: (x0 + x1) / 2, top: y1, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, eye: y1 - (y1 - y0) * 0.5, front: z1, bot: y0 };
+}
 // a family: the people drawn together (the street, or the school kids), with its own matrix texture and meshes
 function pskFamily(models, maxRows) {
-  const F = { rows: Math.min(64, maxRows), maxRows, n: 0, sets: {}, list: [], uTex: { value: null }, uSize: { value: new THREE.Vector2() } };
+  const F = { rows: Math.min(64, maxRows), maxRows, n: 0, sets: {}, list: [], uTex: { value: null }, uSize: { value: new THREE.Vector2() }, open: false };
   pskGrow(F, F.rows);
   for (const mi of models) {
     const M = PSK.models[mi]; F.sets[mi] = [];
@@ -103,9 +113,10 @@ function pskGrow(F, rows) {
   if (tex) tex.dispose();
   F.uTex.value = F.tex; F.uSize.value.set(PSK.W, rows);
 }
-function pskBegin(F) { if (!F) return; F.n = 0; for (const S of F.list) S.n = 0; }
+function pskBegin(F) { if (!F) return; F.n = 0; F.open = true; for (const S of F.list) S.n = 0; if (F === PED.skin) pskGearBegin(); }
 function pskEnd(F) {
   if (!F) return;
+  F.open = false; if (F === PED.skin) pskGearEnd();
   for (const S of F.list) { const m = S.mesh; m.count = S.n; m.visible = S.n > 0; if (S.n) { S.row.updateRange.offset = 0; S.row.updateRange.count = S.n; S.row.needsUpdate = true; } }
   if (F.n) F.tex.needsUpdate = true;
 }
@@ -178,9 +189,11 @@ function pskDraw(p, P, ends) {
   pskLimb(D, o, M, 6, 0, P, ends.ulL[0], ends.ulL[1], mu); pskLimb(D, o, M, 7, 6, P, ends.llL[0], ends.llL[1], mu);
   pskLimb(D, o, M, 8, 0, P, ends.ulR[0], ends.ulR[1], mu); pskLimb(D, o, M, 9, 8, P, ends.llR[0], ends.llR[1], mu);
   D[o + 120] = p.blood || 0; D[o + 121] = p.hue || 0; D[o + 122] = p.shade || 1; D[o + 123] = 0;
+  const T = p.tint; if (T) { D[o + 124] = T[0]; D[o + 125] = T[1]; D[o + 126] = T[2]; D[o + 127] = T[3]; } else D[o + 127] = 0;
   const R = p.rag;
   if (R && R.splat) pskSquash(D, o, R.splat, B, px, pz);
   S.row.array[S.n++] = r;
+  if (p.gear && !(R && R.det && R.det.head)) pskGearDraw(p, M, D, o);
   // dismembered: the limb flies on its own instance; on the body it shrinks into the stump
   if (R && R.det) for (const name in R.det) {
     const bones = PSK_LIMB_BONES[name], j = LIMBS[name].j, ni = name === 'head' ? R.ends.head[0] : R.ends[LIMBS[name].mesh][0];
@@ -188,6 +201,7 @@ function pskDraw(p, P, ends) {
     const o2 = r2 * PSK.W * 4;
     D.copyWithin(o2, o, o + PSK.W * 4);
     for (let k = 0; k < 10; k++) if (!bones.includes(k)) pskCollapse(D, o2 + k * 12, P[ni * 3], P[ni * 3 + 1], P[ni * 3 + 2]);
+    if (name === 'head' && p.gear) pskGearDraw(p, M, D, o2);   // the hat goes with the head
     for (const k of bones) pskCollapse(D, o + k * 12, P[j * 3], P[j * 3 + 1], P[j * 3 + 2]);
     S.row.array[S.n++] = r2;
   }
@@ -215,13 +229,99 @@ function pskHotPass(hotMat) {
 }
 // which model a new person wears (-1: the blocky look)
 function pskPick(kind) {
-  if (!PSK.ok || settings.people === 'simple' || kind !== 'civ' || !PSK.adults.length) return -1;
-  return pick(PSK.adults);
+  if (!PSK.ok || settings.people === 'simple' || !PSK.adults.length) return -1;
+  if (kind === 'cop' || kind === 'rider') { const ok = kind === 'cop' ? PSK_COP_OK : PSK_RIDER_OK, c = PSK.adults.filter(i => ok.includes(PSK.models[i].name)); return c.length ? pick(c) : -1; }   // (not the busker: his guitar is part of him)
+  return kind === 'civ' ? pick(PSK.adults) : -1;
+}
+const PSK_COP_OK = ['fruit', 'drink'], PSK_RIDER_OK = ['fruit', 'drink', 'elderly'];
+// what they wear for who they are: police navy and the cap; now and then a cap or sunglasses on anyone else
+function pskDress(p, kind) {
+  if (kind === 'cop') { p.tint = pskTint('#1b2a4a', 1); p.hue = 0; p.shade = 1; p.gear = [{ id: 'pcap' }]; return; }
+  const g = []; if (Math.random() < 0.12) g.push({ id: 'cap', col: pick(['#1f3d6b', '#b3262b', '#202226', '#f2f2f2', '#3f5f45', '#d8b24a']) }); if (Math.random() < 0.14) g.push({ id: 'shades' });
+  p.gear = g.length ? g : null;
 }
 // size the skeleton to the model: its height, its shoulder width
 function pskFit(p, mi, scale) {
   const M = PSK.models[mi]; p.model = mi;
-  p.scale = M.h / 1.83 * scale; p.mu = scale; p.fat = M.bind.shoulder / (0.21 * p.scale); p.blood = 0; pskLook(p);
+  p.scale = M.h / 1.83 * scale; p.mu = scale; p.fat = M.bind.shoulder / (0.21 * p.scale); p.blood = 0; p.tint = null; p.gear = null; pskLook(p);
 }
 // own clothes: a third keep the model's colours, the rest get a new hue; all get lighter or darker
 function pskLook(p) { p.hue = Math.random() < 0.3 ? 0 : rand(0.5, 5.8); p.shade = rand(0.65, 1.3); }
+
+// ---------- worn gear: police caps, motorbike helmets, sun hats, caps and sunglasses ----------
+// Each piece is one instanced mesh, built around the top of a head (y up, z forward; an adult head 0.17 wide, 0.21
+// deep) or around the eyes, and placed on the head bone of whoever wears it every frame.
+const PSK_GEAR = { pieces: {}, list: [], ok: false };
+const PSK_WEAR = {   // what each thing is made of: [piece, tinted with the wearer's colour]
+  pcap: [['pcap', false]], helmet: [['helmet', true], ['visor', false]], sunhat: [['sunhat', false], ['hatband', true]],
+  cap: [['cap', true]], shades: [['shades', false]]
+};
+function pskGearGeo(id) {
+  const parts = [], col = (g, hex) => { const c = C(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); parts.push(g.index ? g.toNonIndexed() : g); return g; };
+  const at = (g, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz))); return g; };
+  if (id === 'pcap') {   // WA-style police cap: navy crown, chequered band, black peak, a badge
+    col(at(new THREE.CylinderGeometry(0.122, 0.104, 0.085, 20), 0, -0.012, -0.005), '#1a2440');
+    col(at(new THREE.CylinderGeometry(0.123, 0.123, 0.008, 20), 0, 0.03, -0.005), '#141b30');
+    for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; col(at(new THREE.BoxGeometry(0.034, 0.026, 0.006), Math.sin(a) * 0.106, -0.042, Math.cos(a) * 0.106 - 0.005, 0, a, 0), k % 2 ? '#f2f2f2' : '#1a2a6a'); }
+    col(at(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 18, 1, false, -Math.PI / 2, Math.PI), 0, -0.058, 0.07, 0.28, 0, 0, 1, 1, 0.62), '#0b0c10');
+    col(at(new THREE.BoxGeometry(0.03, 0.034, 0.008), 0, -0.012, 0.118, -0.1), '#d8b54a');
+  } else if (id === 'helmet') {   // shell over the top and back, a chin bar in front (the visor fills the gap)
+    col(at(new THREE.SphereGeometry(0.14, 22, 14, 0, Math.PI * 2, 0, 1.9), 0, -0.1, -0.008, 0, 0, 0, 1.0, 1.04, 1.1), '#ffffff');
+    col(at(new THREE.SphereGeometry(0.142, 18, 8, Math.PI / 2 - 0.95, 1.9, 1.9, 0.55), 0, -0.1, -0.008, 0, 0, 0, 1.0, 1.04, 1.1), '#ffffff');
+    col(at(new THREE.SphereGeometry(0.143, 22, 4, Math.PI / 2 + 1.0, Math.PI * 2 - 2.0, 1.9, 0.5), 0, -0.1, -0.008, 0, 0, 0, 1.0, 1.04, 1.1), '#ffffff');
+    col(at(new THREE.CylinderGeometry(0.132, 0.126, 0.014, 22, 1, true), 0, -0.235, -0.02, 0, 0, 0, 1, 1, 1.08), '#1a1b1e');
+  } else if (id === 'visor') {
+    col(at(new THREE.SphereGeometry(0.146, 16, 8, Math.PI / 2 - 0.78, 1.56, 1.02, 0.9), 0, -0.1, -0.006, 0, 0, 0, 1.02, 1.05, 1.12), '#16191e');
+  } else if (id === 'sunhat') {
+    col(at(new THREE.CylinderGeometry(0.098, 0.106, 0.095, 20), 0, -0.018, -0.004), '#d9c27e');
+    col(at(new THREE.CylinderGeometry(0.235, 0.24, 0.01, 30), 0, -0.064, -0.004), '#cfb56e');
+  } else if (id === 'hatband') {
+    col(at(new THREE.CylinderGeometry(0.108, 0.108, 0.024, 20, 1, true), 0, -0.05, -0.004), '#ffffff');
+  } else if (id === 'cap') {
+    col(at(new THREE.SphereGeometry(0.108, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0, -0.07, -0.004, 0, 0, 0, 1.02, 0.95, 1.05), '#ffffff');
+    col(at(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 16, 1, false, -Math.PI / 2, Math.PI), 0, -0.068, 0.09, 0.12, 0, 0, 1, 1, 0.85), '#e6e6e6');
+  } else if (id === 'shades') {   // around the eyes
+    for (const s of [-1, 1]) { col(at(new THREE.BoxGeometry(0.056, 0.036, 0.008), s * 0.034, 0, 0.004), '#0e1013'); col(at(new THREE.BoxGeometry(0.006, 0.008, 0.11), s * 0.07, 0.008, -0.05), '#22252b'); }
+    col(at(new THREE.BoxGeometry(0.15, 0.01, 0.01), 0, 0.014, 0.004), '#22252b');
+  }
+  const g = mergeGeos(parts); g.computeVertexNormals(); return g;
+}
+function pskGearInit() {
+  if (PSK_GEAR.ok) return; PSK_GEAR.ok = true;
+  for (const id of ['pcap', 'helmet', 'visor', 'sunhat', 'hatband', 'cap', 'shades']) {
+    const glossy = id === 'helmet' || id === 'visor' || id === 'shades';
+    const mesh = new THREE.InstancedMesh(pskGearGeo(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: glossy ? 0.25 : 0.8, metalness: glossy ? 0.1 : 0 }), 320);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(320 * 3).fill(1), 3);
+    mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.visible = false;
+    const P = { id, mesh, n: 0, eyes: id === 'shades' }; PSK_GEAR.pieces[id] = P; PSK_GEAR.list.push(P);
+  }
+}
+function pskGearAddTo(parent) { pskGearInit(); for (const P of PSK_GEAR.list) parent.add(P.mesh); }
+function pskGearBegin() { for (const P of PSK_GEAR.list) P.n = 0; }
+function pskGearEnd() { for (const P of PSK_GEAR.list) { const m = P.mesh; m.count = P.n; m.visible = P.n > 0; if (P.n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } } }
+// where a piece sits on this model (its head box): the top of the head, or the eyes
+function pskGearAnchor(M, eyes) {
+  const k = eyes ? 'eyesM' : 'crownM'; if (M[k]) return M[k];
+  const H = M.head, fix = PSK_HEADFIX[M.name] || {}, s = (H.w / 0.17) * (fix.s || 1), sz = (H.d / 0.21) * (fix.sz || 1);
+  const m = new THREE.Matrix4();
+  if (eyes) m.compose(new THREE.Vector3(H.cx, H.eye + (fix.ey || 0), H.front + (fix.ez || 0)), new THREE.Quaternion(), new THREE.Vector3(s * (fix.es || 1), s * (fix.es || 1), s * (fix.es || 1)));
+  else m.compose(new THREE.Vector3(H.cx, H.top + (fix.ty || 0), H.cz + (fix.tz || 0)), new THREE.Quaternion(), new THREE.Vector3(s, s, sz));
+  return (M[k] = m);
+}
+const PSK_HEADFIX = {};   // per-model nudges, metres
+const _skG = new THREE.Matrix4(), _skG2 = new THREE.Matrix4(), _skGC = new THREE.Color();
+function pskGearDraw(p, M, D, o) {
+  const b = o + 12;   // the head bone, rows of a 3x4
+  _skG.set(D[b], D[b + 1], D[b + 2], D[b + 3], D[b + 4], D[b + 5], D[b + 6], D[b + 7], D[b + 8], D[b + 9], D[b + 10], D[b + 11], 0, 0, 0, 1);
+  for (const w of p.gear) {
+    const list = PSK_WEAR[w.id]; if (!list) continue;
+    for (const [pid, tinted] of list) {
+      const P = PSK_GEAR.pieces[pid]; if (!P || P.n >= 320) continue;
+      _skG2.multiplyMatrices(_skG, pskGearAnchor(M, P.eyes)); P.mesh.setMatrixAt(P.n, _skG2);
+      if (tinted) _skGC.set(w.col || '#ffffff').convertSRGBToLinear(); else _skGC.setRGB(1, 1, 1);
+      P.mesh.setColorAt(P.n, _skGC); P.n++;
+    }
+  }
+}
+// sRGB hex -> the linear colour the shader wants, with how much of it (a uniform's tint)
+function pskTint(hex, k = 1) { const c = C(hex); return [c.r, c.g, c.b, k]; }
