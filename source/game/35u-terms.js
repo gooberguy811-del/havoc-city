@@ -120,7 +120,8 @@ function termsInit() {
         // the airliner, nose to the bridge
         const px = wx + ax * 3.6 + nx * (bl + 21), pz = wz + az * 3.6 + nz * (bl + 21), [c1, c2] = TERM_LIVERY[liv++ % TERM_LIVERY.length];
         const m = buildAirliner(c1, c2, true); m.position.set(px, heightAt(px, pz), pz); m.rotation.y = Math.atan2(-nx, -nz); airG.add(m);
-        for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, 5.6, R.boxes); }
+        const pb = []; for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, 5.6, pb); }
+        R.boxes.push(...pb); gateRegister(W, m, px, m.position.y, pz, m.rotation.y, c1, c2, pb);
       }
     }
     if (geo.length) { const mm = new THREE.Mesh(mergeGeos(geo), ATRM.mats.vc); mm.castShadow = true; mm.receiveShadow = true; grp.add(mm); }

@@ -4807,7 +4807,8 @@ function termsInit() {
         // the airliner, nose to the bridge
         const px = wx + ax * 3.6 + nx * (bl + 21), pz = wz + az * 3.6 + nz * (bl + 21), [c1, c2] = TERM_LIVERY[liv++ % TERM_LIVERY.length];
         const m = buildAirliner(c1, c2, true); m.position.set(px, heightAt(px, pz), pz); m.rotation.y = Math.atan2(-nx, -nz); airG.add(m);
-        for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, 5.6, R.boxes); }
+        const pb = []; for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, 5.6, pb); }
+        R.boxes.push(...pb); gateRegister(W, m, px, m.position.y, pz, m.rotation.y, c1, c2, pb);
       }
     }
     if (geo.length) { const mm = new THREE.Mesh(mergeGeos(geo), ATRM.mats.vc); mm.castShadow = true; mm.receiveShadow = true; grp.add(mm); }
@@ -14215,12 +14216,28 @@ function skydivePose(P, x, y, z, h, s, roll) {
   }
 }
 // ---------- pilots ----------
+// how far you are from a plane: from its fuselage, nose to tail, or from under a wing (a jumbo is 60 m long)
+function planeReach(D, x, z, yaw, px, pz) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), dx = px - x, dz = pz - z, f = dx * fx + dz * fz, s = dx * fz - dz * fx, L = Math.max(0, D.len / 2 - D.fusR);
+  const fus = Math.hypot(f - clamp(f, -L, L), s) - D.fusR, wing = Math.hypot(Math.max(0, Math.abs(s) - D.span / 2), Math.max(0, Math.abs(f) - D.len * 0.12)) - 1;
+  return Math.min(fus, wing);
+}
 function nearPlane() {
-  const p = HERO.p; if (!p || p.rag || !G.onFoot || HERO.chute) return null; let best = null, bd = 5.2;
-  for (const pl of PLANES.list) { if (pl.wreck || pl.dead || pl.remote) continue; const d = Math.hypot(pl.x - p.x, pl.z - p.z) - pl.def.fusR; if (d < bd && Math.abs(pl.y - p.y) < 3) { bd = d; best = pl; } }
+  const p = HERO.p; if (!p || p.rag || !G.onFoot || HERO.chute) return null; let best = null, bd = 3.6;
+  const ok = (y, D) => p.y > y - 2 && p.y < y + Math.max(3, D.eye + 1);
+  for (const pl of PLANES.list) { if (pl.wreck || pl.dead || pl.remote) continue; const d = planeReach(pl.def, pl.x, pl.z, pl.yaw, p.x, p.z); if (d < bd && ok(pl.y, pl.def)) { bd = d; best = pl; } }
+  for (const g of W.gateLiners || []) { if (g.plane || !g.m.visible || (g.m.parent && !g.m.parent.visible)) continue; const d = planeReach(g.def, g.x, g.z, g.yaw, p.x, p.z); if (d < bd && ok(g.y, g.def)) { bd = d; best = g; } }
   return best;
 }
+// the airliners at the gates: climb aboard and it becomes a real one (S pushes back, then taxi out)
+function gateRegister(Wd, m, x, y, z, yaw, c1, c2, boxes) { (Wd.gateLiners = Wd.gateLiners || []).push({ gate: true, def: PLANE_DEFS.liner, m, x, z, y, yaw, c1, c2, boxes, plane: null, emptyT: 0 }); }
+function gateBoard(g) {
+  g.m.visible = false; for (const b of g.boxes) W.boxGrid.remove(b, b.x0, b.z0, b.x1, b.z1);
+  const pl = new Plane({ type: 'liner', x: g.x, z: g.z, yaw: g.yaw, col: g.c1, trim: g.c2 }); PLANES.list.push(pl); g.plane = pl; g.emptyT = 0;
+  return pl;
+}
 function enterPlane(pl) {
+  if (pl.gate) pl = gateBoard(pl);
   heroHide(); G.plane = pl; pl.pilot = true; pl.byPlayer = true; HERO.chute = null; baseAircraftTaken(pl);
   CAM.h = pl.yaw; resetCamera(); SFX.door(); HUD.exitHintT = 7;
   if (!pl.godAir) feed(`Flying the ${pl.def.name}. Full throttle down the runway, then climb`, 'blue');   // the God menu says its own
@@ -14437,6 +14454,16 @@ function updatePlanes(dt) {
       sp.plane = new Plane(sp); PLANES.list.push(sp.plane); sp.emptyT = 0;
     }
   }
+  // a gate airliner that was flown off (or wrecked) is back at its gate a while later, when you're not looking
+  for (const g of W.gateLiners || []) {
+    const pl = g.plane; if (!pl) continue;
+    if (PLANES.list.includes(pl) && !pl.wreck && Math.hypot(pl.x - g.x, pl.z - g.z) < 30) { g.emptyT = 0; continue; }
+    g.emptyT += dt;
+    if (g.emptyT > 30 && (!F || Math.hypot(F.x - g.x, F.z - g.z) > 160) && !PLANES.list.some(o => !o.wreck && Math.hypot(o.x - g.x, o.z - g.z) < 25)) {
+      if (pl.wreck) pl.remove();
+      g.plane = null; g.m.visible = true; for (const b of g.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
+    }
+  }
   for (const pl of [...PLANES.list]) if (pl.wreck && GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)) pl.remove();
 }
 // arms up holding the parachute lines
@@ -14593,16 +14620,16 @@ function airportTerminal(W, A, pt, rect, D, BOX, yaw, ap) {
     D(u - 1.6, V1, u + 1.6, 64, 4.2, 7.2, '#c9ccd1'); D(u - 1.62, V1, u + 1.62, 64, 5.4, 6.2, '#3a4a5a'); D(u - 2.2, 46, u + 2.2, 50, 3.6, 7.6, '#b8bcc2');
     for (const v of [48, 60]) for (const s of [-1, 1]) { D(u + s * 1.2 - 0.2, v - 0.2, u + s * 1.2 + 0.2, v + 0.2, 0, 4.2, '#5f6670'); BOX(u + s * 1.2 - 0.25, v - 0.25, u + s * 1.2 + 0.25, v + 0.25, 4.2, 'p'); }
     const cu = u + 3.6, cv = 84;   // the airliner, nose to the terminal
-    BOX(cu - 2.3, cv - 21, cu + 2.3, cv + 20, 5.6, 'b');
-    for (const s of [-1, 1]) BOX(cu + s * 5.35 - 1.1, cv - 4.4, cu + s * 5.35 + 1.1, cv - 0.6, 2.9, 'b');   // the engines
+    const bx = [BOX(cu - 2.3, cv - 21, cu + 2.3, cv + 20, 5.6, 'b')];
+    for (const s of [-1, 1]) bx.push(BOX(cu + s * 5.35 - 1.1, cv - 4.4, cu + s * 5.35 + 1.1, cv - 0.6, 2.9, 'b'));   // the engines
     for (let v = 62; v < 130; v += 6) D(u - 0.15, v, u + 0.15, v + 3.4, 0.011, 0.03, '#e8c547');   // lead-in line
     // ground crew: tug and baggage carts, a fuel truck, stairs
     D(cu + 7.8, cv - 14, cu + 9.8, cv - 11, 0, 1.3, '#f5b700'); for (let k = 0; k < 3; k++) { D(cu + 8, cv - 10 + k * 3, cu + 9.6, cv - 7.8 + k * 3, 0.3, 1.4, '#9aa0a6'); D(cu + 8.1, cv - 9.9 + k * 3, cu + 9.5, cv - 7.9 + k * 3, 1.4, 1.9, ['#c8352b', '#1f6fd6', '#1e8a4c'][k]); }
     BOX(cu + 7.7, cv - 14, cu + 9.9, cv - 1.5, 1.9, 'c');
     D(cu - 9, cv + 6, cu - 6.6, cv + 15, 0, 2.6, '#eef0f2'); D(cu - 9, cv + 6, cu - 6.6, cv + 8, 2.6, 3.4, '#eef0f2'); D(cu - 8.9, cv + 8.2, cu - 6.7, cv + 15, 1, 2.6, '#c8352b'); BOX(cu - 9, cv + 6, cu - 6.6, cv + 15, 3.4, 'b');
-    ap.liners = ap.liners || []; ap.liners.push({ u: cu, v: cv, c1, c2 });
+    ap.liners = ap.liners || []; ap.liners.push({ u: cu, v: cv, c1, c2, bx });
   }
-  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); } });
+  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); gateRegister(W, m, x, 0, z, m.rotation.y, L2.c1, L2.c2, L2.bx); } });
   // landside car park beside the terminal, taxis at the kerb
   const pave = [U + 8, 18, U + 70, 40]; W.custom.push(L => { const r = rect(...pave); L.lot.push(quadF(r.x0, r.z0, r.x1, r.z1, 0.012, tile(8))); });
   for (let u = U + 12; u < U + 68; u += 3.4) for (const [v, f] of [[23, 1], [35, -1]]) { const r = rect(u - 0.06, v - 2.6, u + 0.06, v + 2.6); W.marks.push([r.x0, r.z0, r.x1, r.z1, 0.02]); if (W.rng2() < 0.4) { const [x, z] = pt(u + 1.7, v); W.parked.push({ x, z, h: yaw(0, f) }); } }

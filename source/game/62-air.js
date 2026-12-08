@@ -246,12 +246,28 @@ function skydivePose(P, x, y, z, h, s, roll) {
   }
 }
 // ---------- pilots ----------
+// how far you are from a plane: from its fuselage, nose to tail, or from under a wing (a jumbo is 60 m long)
+function planeReach(D, x, z, yaw, px, pz) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), dx = px - x, dz = pz - z, f = dx * fx + dz * fz, s = dx * fz - dz * fx, L = Math.max(0, D.len / 2 - D.fusR);
+  const fus = Math.hypot(f - clamp(f, -L, L), s) - D.fusR, wing = Math.hypot(Math.max(0, Math.abs(s) - D.span / 2), Math.max(0, Math.abs(f) - D.len * 0.12)) - 1;
+  return Math.min(fus, wing);
+}
 function nearPlane() {
-  const p = HERO.p; if (!p || p.rag || !G.onFoot || HERO.chute) return null; let best = null, bd = 5.2;
-  for (const pl of PLANES.list) { if (pl.wreck || pl.dead || pl.remote) continue; const d = Math.hypot(pl.x - p.x, pl.z - p.z) - pl.def.fusR; if (d < bd && Math.abs(pl.y - p.y) < 3) { bd = d; best = pl; } }
+  const p = HERO.p; if (!p || p.rag || !G.onFoot || HERO.chute) return null; let best = null, bd = 3.6;
+  const ok = (y, D) => p.y > y - 2 && p.y < y + Math.max(3, D.eye + 1);
+  for (const pl of PLANES.list) { if (pl.wreck || pl.dead || pl.remote) continue; const d = planeReach(pl.def, pl.x, pl.z, pl.yaw, p.x, p.z); if (d < bd && ok(pl.y, pl.def)) { bd = d; best = pl; } }
+  for (const g of W.gateLiners || []) { if (g.plane || !g.m.visible || (g.m.parent && !g.m.parent.visible)) continue; const d = planeReach(g.def, g.x, g.z, g.yaw, p.x, p.z); if (d < bd && ok(g.y, g.def)) { bd = d; best = g; } }
   return best;
 }
+// the airliners at the gates: climb aboard and it becomes a real one (S pushes back, then taxi out)
+function gateRegister(Wd, m, x, y, z, yaw, c1, c2, boxes) { (Wd.gateLiners = Wd.gateLiners || []).push({ gate: true, def: PLANE_DEFS.liner, m, x, z, y, yaw, c1, c2, boxes, plane: null, emptyT: 0 }); }
+function gateBoard(g) {
+  g.m.visible = false; for (const b of g.boxes) W.boxGrid.remove(b, b.x0, b.z0, b.x1, b.z1);
+  const pl = new Plane({ type: 'liner', x: g.x, z: g.z, yaw: g.yaw, col: g.c1, trim: g.c2 }); PLANES.list.push(pl); g.plane = pl; g.emptyT = 0;
+  return pl;
+}
 function enterPlane(pl) {
+  if (pl.gate) pl = gateBoard(pl);
   heroHide(); G.plane = pl; pl.pilot = true; pl.byPlayer = true; HERO.chute = null; baseAircraftTaken(pl);
   CAM.h = pl.yaw; resetCamera(); SFX.door(); HUD.exitHintT = 7;
   if (!pl.godAir) feed(`Flying the ${pl.def.name}. Full throttle down the runway, then climb`, 'blue');   // the God menu says its own
@@ -466,6 +482,16 @@ function updatePlanes(dt) {
       if (pl && pl.wreck) pl.remove();
       if (PLANES.list.some(o => !o.wreck && Math.hypot(o.x - sp.x, o.z - sp.z) < 12)) continue;
       sp.plane = new Plane(sp); PLANES.list.push(sp.plane); sp.emptyT = 0;
+    }
+  }
+  // a gate airliner that was flown off (or wrecked) is back at its gate a while later, when you're not looking
+  for (const g of W.gateLiners || []) {
+    const pl = g.plane; if (!pl) continue;
+    if (PLANES.list.includes(pl) && !pl.wreck && Math.hypot(pl.x - g.x, pl.z - g.z) < 30) { g.emptyT = 0; continue; }
+    g.emptyT += dt;
+    if (g.emptyT > 30 && (!F || Math.hypot(F.x - g.x, F.z - g.z) > 160) && !PLANES.list.some(o => !o.wreck && Math.hypot(o.x - g.x, o.z - g.z) < 25)) {
+      if (pl.wreck) pl.remove();
+      g.plane = null; g.m.visible = true; for (const b of g.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
     }
   }
   for (const pl of [...PLANES.list]) if (pl.wreck && GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)) pl.remove();

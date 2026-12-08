@@ -63,16 +63,16 @@ function airportTerminal(W, A, pt, rect, D, BOX, yaw, ap) {
     D(u - 1.6, V1, u + 1.6, 64, 4.2, 7.2, '#c9ccd1'); D(u - 1.62, V1, u + 1.62, 64, 5.4, 6.2, '#3a4a5a'); D(u - 2.2, 46, u + 2.2, 50, 3.6, 7.6, '#b8bcc2');
     for (const v of [48, 60]) for (const s of [-1, 1]) { D(u + s * 1.2 - 0.2, v - 0.2, u + s * 1.2 + 0.2, v + 0.2, 0, 4.2, '#5f6670'); BOX(u + s * 1.2 - 0.25, v - 0.25, u + s * 1.2 + 0.25, v + 0.25, 4.2, 'p'); }
     const cu = u + 3.6, cv = 84;   // the airliner, nose to the terminal
-    BOX(cu - 2.3, cv - 21, cu + 2.3, cv + 20, 5.6, 'b');
-    for (const s of [-1, 1]) BOX(cu + s * 5.35 - 1.1, cv - 4.4, cu + s * 5.35 + 1.1, cv - 0.6, 2.9, 'b');   // the engines
+    const bx = [BOX(cu - 2.3, cv - 21, cu + 2.3, cv + 20, 5.6, 'b')];
+    for (const s of [-1, 1]) bx.push(BOX(cu + s * 5.35 - 1.1, cv - 4.4, cu + s * 5.35 + 1.1, cv - 0.6, 2.9, 'b'));   // the engines
     for (let v = 62; v < 130; v += 6) D(u - 0.15, v, u + 0.15, v + 3.4, 0.011, 0.03, '#e8c547');   // lead-in line
     // ground crew: tug and baggage carts, a fuel truck, stairs
     D(cu + 7.8, cv - 14, cu + 9.8, cv - 11, 0, 1.3, '#f5b700'); for (let k = 0; k < 3; k++) { D(cu + 8, cv - 10 + k * 3, cu + 9.6, cv - 7.8 + k * 3, 0.3, 1.4, '#9aa0a6'); D(cu + 8.1, cv - 9.9 + k * 3, cu + 9.5, cv - 7.9 + k * 3, 1.4, 1.9, ['#c8352b', '#1f6fd6', '#1e8a4c'][k]); }
     BOX(cu + 7.7, cv - 14, cu + 9.9, cv - 1.5, 1.9, 'c');
     D(cu - 9, cv + 6, cu - 6.6, cv + 15, 0, 2.6, '#eef0f2'); D(cu - 9, cv + 6, cu - 6.6, cv + 8, 2.6, 3.4, '#eef0f2'); D(cu - 8.9, cv + 8.2, cu - 6.7, cv + 15, 1, 2.6, '#c8352b'); BOX(cu - 9, cv + 6, cu - 6.6, cv + 15, 3.4, 'b');
-    ap.liners = ap.liners || []; ap.liners.push({ u: cu, v: cv, c1, c2 });
+    ap.liners = ap.liners || []; ap.liners.push({ u: cu, v: cv, c1, c2, bx });
   }
-  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); } });
+  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); gateRegister(W, m, x, 0, z, m.rotation.y, L2.c1, L2.c2, L2.bx); } });
   // landside car park beside the terminal, taxis at the kerb
   const pave = [U + 8, 18, U + 70, 40]; W.custom.push(L => { const r = rect(...pave); L.lot.push(quadF(r.x0, r.z0, r.x1, r.z1, 0.012, tile(8))); });
   for (let u = U + 12; u < U + 68; u += 3.4) for (const [v, f] of [[23, 1], [35, -1]]) { const r = rect(u - 0.06, v - 2.6, u + 0.06, v + 2.6); W.marks.push([r.x0, r.z0, r.x1, r.z1, 0.02]); if (W.rng2() < 0.4) { const [x, z] = pt(u + 1.7, v); W.parked.push({ x, z, h: yaw(0, f) }); } }
