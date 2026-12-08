@@ -868,7 +868,8 @@ const NEONS = ['#ff2e88', '#22e0ff', '#3dff8b', '#b44dff', '#ffd02e', '#ff3b2e']
 let garageTab = 'body';
 const TABS = [['body', 'Body'], ['paint', 'Paint'], ['wheels', 'Wheels'], ['style', 'Style'], ['tuning', 'Tuning']];
 const UNLOCK_HOW = { heist: 'pull off the Airport Heist', flip: 'land a backflip in the Flip It job', roadster: 'pass the Show Off trial at the Testing Zone in a car', voltbike: 'pass Show Off on Two Wheels at the Testing Zone on a motorbike' };
-function setCar(k, v) { if (k === 'body' && bodyLocked(v)) { feed(`To unlock the ${BODIES[v].name}, ${UNLOCK_HOW[BODIES[v].unlock] || 'finish its job'}`, 'red'); return; } carCfg[k] = v; saveCar(); garageSetCar(carCfg); renderGarageUI(); }
+// police cars, taxis, buses and the like come in their own livery when picked
+function setCar(k, v) { if (k === 'body' && bodyLocked(v)) { feed(`To unlock the ${BODIES[v].name}, ${UNLOCK_HOW[BODIES[v].unlock] || 'finish its job'}`, 'red'); return; } carCfg[k] = v; if (k === 'body' && BODIES[v].fixedPaint) carCfg.paint = BODIES[v].paint; saveCar(); garageSetCar(carCfg); renderGarageUI(); }
 function renderGarageUI() {
   const B = BODIES[carCfg.body];
   $('#carTitle').textContent = B.name; $('#carBlurb').textContent = B.blurb;

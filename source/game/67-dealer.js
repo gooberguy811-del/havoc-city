@@ -5,7 +5,7 @@
 // =====================================================================
 const DEALER_SITES = { base: [-485, 55, 'z0'], nyc: [-182.5, -130, 'x1'], neon: [-108, -36, 'x1'], sand: [180, 45, 'x0'], perthlegacy: [195, -60, 'z1'], perth: null };   // Perth's: perthLand
 const CAR_VALUE = { tank: 9000, outlaw: 1300, mudslinger: 900, zippy: 400, flipking: 0, viper: 1400, brute: 1600, ranger: 1300, comet: 2800, bubble: 800, bike: 1000, phantom: 0 };
-const DEALER_STOCK = [['zippy', 1200, '#ff9ae3'], ['mudslinger', 2200, '#f5b700'], ['bike', 2500, '#d22f3c'], ['outlaw', 3800, '#121316'], ['bubble', 2000, '#0fb5c9'], ['viper', 4500, '#1f4fd1'], ['ranger', 5500, '#1e8a4c'], ['brute', 6000, '#121316'], ['comet', 9000, '#f5b700']];
+const DEALER_STOCK = [['zippy', 1200, '#ff9ae3'], ['mudslinger', 2200, '#f5b700'], ['bike', 2500, '#d22f3c'], ['outlaw', 3800, '#121316'], ['bubble', 2000, '#0fb5c9'], ['viper', 4500, '#1f4fd1'], ['ranger', 5500, '#1e8a4c'], ['brute', 6000, '#121316'], ['comet', 9000, '#f5b700'], ['m_hatch', 2800, '#db8f14'], ['m_sedan', 3500, '#8d939b'], ['m_suv', 5000, '#3a0d19'], ['m_pickup', 5200, '#005926'], ['m_van', 4200, '#f2f2f2'], ['m_muscle', 7500, '#fffd30'], ['m_cabrio', 8000, '#003dbc'], ['m_sports', 9500, '#c6261d'], ['m_limo', 12000, '#121316'], ['m_monster', 15000, '#078ad1'], ['m_bus', 18000, '#078ad1']];
 STORE_LOOK.dealer = { name: 'Lucky Wheels Autos', sign: 'AUTO SALES · WE BUY CARS', fg: '#ffd24a', bg: '#1d2f4d', wall: '#eef0f2', fascia: '#c8352b', floor: '#d9dde2', icon: 'A', col: '#47d18c' };
 const CARROT_MAX = 5;
 

@@ -552,6 +552,7 @@ function addDebris(mesh, vx, vy, vz, w, own, r) {
 }
 function detachPart(v, mesh, dir) {
   mesh.updateWorldMatrix(true, false);
+  if (mesh.userData.reveal) mesh.userData.reveal.visible = true;   // real-model cars: show the crash structure behind the bumper
   const g = mesh.geometry.clone(); g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z);
   const wpos = c.clone().applyMatrix4(mesh.matrixWorld), wq = new THREE.Quaternion(); mesh.getWorldQuaternion(wq);
   mesh.parent.remove(mesh); mesh.geometry = g; mesh.position.copy(wpos); mesh.quaternion.copy(wq); mesh.scale.set(1, 1, 1); mesh.castShadow = true; scene.add(mesh);
@@ -1103,7 +1104,7 @@ function randomLanePoint(cx, cz, minR, maxR, avoidView) {
 }
 function spawnAI(kind, minR, maxR, avoidView) {
   const P = PF(); const pt = randomLanePoint(P.x, P.z, minR, maxR, avoidView); if (!pt) return null;
-  const v = new Vehicle(kind === 'police' ? POLICE_CFG : randomTrafficCfg(), kind);
+  const v = new Vehicle(kind === 'police' ? policeCfg() : randomTrafficCfg(), kind);
   v.place(pt.x, pt.z, pt.h, kind === 'police' && wanted.stars ? 14 : 8);
   aiInit(v, pt.edge, pt.from);
   if (kind === 'police') v.ai.cruise = 12;

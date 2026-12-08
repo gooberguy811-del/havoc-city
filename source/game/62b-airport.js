@@ -79,30 +79,6 @@ function airportTerminal(W, A, pt, rect, D, BOX, yaw, ap) {
   for (let u = -70; u <= 70; u += 28) { const [x, z] = pt(u, 9.5); W.parked.push({ x, z, h: yaw(1, 0), cfg: { body: W.rng2() < 0.6 ? 'viper' : 'bubble', paint: '#f2c21b', finish: 'gloss', rim: 'disc', rimColor: '#2a2c30', plate: 'TAXI' } }); }
   ap.termRect = rect(-U + 1, V0 + 1, U - 1, V1 - 1); W.miniRects.push(rect(-U, V0, U, V1));
 }
-// a twin-engine airliner in a given livery; forward is +z, origin on the ground under the middle
-function buildAirliner(c1, c2, parked) {
-  const g = new THREE.Group(), M = planeMats(), white = new THREE.MeshStandardMaterial({ color: C('#f3f4f6'), roughness: 0.35, metalness: 0.2 }), A1 = new THREE.MeshStandardMaterial({ color: C(c1), roughness: 0.4, metalness: 0.2 }), A2 = new THREE.MeshStandardMaterial({ color: C(c2), roughness: 0.4, metalness: 0.2 });
-  const add = (geo, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); o.castShadow = true; g.add(o); return o; };
-  const cyl = (r0, r1, l, s) => new THREE.CylinderGeometry(r0, r1, l, s || 16).rotateX(Math.PI / 2);
-  add(cyl(2.2, 2.2, 30), white, 0, 3.4, 0);
-  add(new THREE.SphereGeometry(2.2, 16, 10, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), white, 0, 3.4, 15).scale.set(1, 1, 1.6);
-  add(cyl(0.5, 2.2, 8), white, 0, 3.9, -19).rotation.x = Math.PI / 2 + 0.08;
-  add(new THREE.BoxGeometry(4.4, 0.3, 30), A1, 0, 2.2, 0).scale.set(1.01, 1, 1);
-  add(new THREE.BoxGeometry(0.1, 0.6, 26), A1, 2.21, 4.0, 0); add(new THREE.BoxGeometry(0.1, 0.6, 26), A1, -2.21, 4.0, 0);
-  for (let k = 0; k < 18; k++) for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.35, 0.35), M.glass, s * 2.2, 4.4, -12 + k * 1.4);
-  add(new THREE.BoxGeometry(1.6, 0.5, 0.6), M.glass, 0, 4.6, 17.1).rotation.x = -0.5;
-  for (const s of [-1, 1]) {
-    const w = new THREE.Shape(); w.moveTo(0, 3); w.lineTo(17, -4.5); w.lineTo(17, -6.5); w.lineTo(0, -4); w.closePath();
-    const wg = new THREE.ExtrudeGeometry(w, { depth: 0.35, bevelEnabled: false }); wg.rotateX(Math.PI / 2); const wm = add(wg, white, 0, 2.5, 0); wm.scale.x = s; wm.rotation.z = s * 0.06;
-    add(cyl(1.15, 1.0, 4.2), M.metal, s * 7, 1.6, 0.4); add(new THREE.CircleGeometry(1.0, 14), M.dark, s * 7, 1.6, 2.52);
-    const hs = new THREE.Shape(); hs.moveTo(0, 0); hs.lineTo(6, -2.4); hs.lineTo(6, -3.6); hs.lineTo(0, -3.2); hs.closePath(); const hg = new THREE.ExtrudeGeometry(hs, { depth: 0.2, bevelEnabled: false }); hg.rotateX(Math.PI / 2); const hm = add(hg, white, 0, 4.4, -18.5); hm.scale.x = s;
-  }
-  const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(-5.5, 0); fin.lineTo(-8.5, 7); fin.lineTo(-6, 7); fin.closePath();
-  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.3, bevelEnabled: false }); fg.rotateY(-Math.PI / 2); add(fg, A2, -0.15, 4.6, -15.5);
-  if (parked) { for (const [x, z] of [[0, 12], [-2.6, -1.5], [2.6, -1.5]]) { add(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), M.metal, x, 0.9, z); add(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12).rotateZ(Math.PI / 2), M.tyre, x, 0.45, z); } }
-  else { g.gear = new THREE.Group(); for (const [x, z] of [[0, 12], [-2.6, -1.5], [2.6, -1.5]]) { const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), M.metal); s1.position.set(x, 0.9, z); const w1 = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12).rotateZ(Math.PI / 2), M.tyre); w1.position.set(x, 0.45, z); g.gear.add(s1, w1); } g.add(g.gear); }
-  return g;
-}
 // ---------- travellers milling about inside the terminal ----------
 function initTerminal() {
   for (const p of TERM.peds) if (p.active && p.customer === TERM.st) { hidePed(p); p.active = false; p.customer = null; }

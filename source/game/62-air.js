@@ -81,7 +81,7 @@ function genAirport(W, id) {
   // perimeter trees on the city side
   for (let u = -350; u <= 350; u += 25) { if (Math.abs(u) < 190) continue; const [x, z] = pt(u, -0.5); addTree(W, W.id === 'sand' ? 'palm' : 'oak', x, z, 0.9); }
   // parked planes
-  for (const [type, u, v, col, trim] of [['sparrow', -150, 96, '#f4f4f2', '#c8352b'], ['sparrow', -122, 96, '#f2f2ee', '#1f6fd6'], ['stinger', 130, 96, '#6b7580', '#1b1f24'], ['stinger', -248, 128, '#2f3a46', '#e2b33c']]) {
+  for (const [type, u, v, col, trim] of [['sparrow', -150, 96, '#f4f4f2', '#c8352b'], ['sparrow', -122, 96, '#f2f2ee', '#1f6fd6'], ['stinger', 130, 96, '#6b7580', '#1b1f24'], ['stinger', -248, 128, '#2f3a46', '#e2b33c'], ['bizjet', -92, 100, '#f4f4f2', '#1b2a3a'], ['liner', 218, 116, '#c9ccd1', '#1f6fd6'], ['jumbo', 292, 132, '#d8dbe0', '#c8352b']]) {
     const [x, z] = pt(u, v); ap.spots.push({ type, x, z, yaw: yaw(0, 1), col, trim });
   }
   // access road from the nearest city intersection to the terminal kerb
@@ -119,6 +119,7 @@ function planeMats() {
 function wingGeo(pts, thick) { const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]); const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, thick / 2, 0); return g; }
 function buildPlaneModel(type, col, trim) {
   if (type === 'hornet' || type === 'mule') return buildMilHeli(type, col, trim);
+  if (PLANE_DEFS[type] && PLANE_DEFS[type].mesh) { const g = buildJetModel(type, col, trim), root = new THREE.Group(); root.add(g); return { root, body: g, prop: null, flame: null, gear: g.gear }; }   // the real airliners
   if (type === 'heli') { planeMats(); const g = HELI.obj.clone(); g.position.y = 1.3; const root = new THREE.Group(); root.add(g); return { root, body: g, rotor: g.children[7], tail: g.children[8] }; }
   const M = planeMats(), paint = new THREE.MeshStandardMaterial({ color: C(col), roughness: 0.4, metalness: 0.35 }), tr = new THREE.MeshStandardMaterial({ color: C(trim), roughness: 0.45, metalness: 0.3 });
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -171,6 +172,7 @@ class Plane {
   }
   sync() {
     const r = this.m.root; r.position.set(this.x, this.y, this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
+    if (this.m.gear) this.m.gear.visible = this.ground || this.wreck || this.y - heightAt(this.x, this.z) < 35;   // airliners fold their gear away once they're up
     this.h = this.yaw; this.vx = this.V.x; this.vz = this.V.z; this.vy = this.V.y; this.speed = this.V.length(); this.vf = this.speed;
   }
   remove() { scene.remove(this.m.root); this.m.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const i = PLANES.list.indexOf(this); if (i >= 0) PLANES.list.splice(i, 1); }

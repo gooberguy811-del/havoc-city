@@ -365,6 +365,7 @@ function buildBikeModel(cfg, opts = {}) {
 function buildCarModel(cfg, opts = {}) {
   if (BODIES[cfg.body] && BODIES[cfg.body].bike) return buildBikeModel(cfg, opts);
   if (BODIES[cfg.body] && BODIES[cfg.body].tank) return buildTankModel(cfg, opts);
+  if (BODIES[cfg.body] && BODIES[cfg.body].mesh) return buildMeshCarModel(cfg, opts);
   const police = !!opts.police, G = carGeometry(cfg, police), d = G.dims;
   // root carries position + yaw; pivot (at the car's centre height) carries pitch + roll so cars can tumble
   const root = new THREE.Group();
@@ -406,17 +407,22 @@ function burnModel(m) {
   m.paintMesh.material = MAT.burnt; if (m.stripeMesh) m.stripeMesh.material = MAT.burnt;
   m.bumperF.material = MAT.burnt; m.bumperR.material = MAT.burnt;
   m.glassMesh.material = MAT.burnt; if (m.neon) m.neon.visible = false;
+  if (m.fixMesh) m.fixMesh.material = MAT.burnt;
 }
 function disposeModel(m) { if (m.ownTail) m.tailMat.dispose(); }
 
 function randomTrafficCfg() {
   if (typeof W !== 'undefined' && W && W.id === 'base' && Math.random() < 0.4) return Object.assign({}, CAR_DEF, milCarCfg(), { plate: 'ARMY ' + ((Math.random() * 900 + 100) | 0) });
-  if (typeof W !== 'undefined' && W && W.id === 'nyc' && Math.random() < 0.42) return Object.assign({}, CAR_DEF, { body: Math.random() < 0.7 ? 'viper' : 'bubble', paint: '#f2c21b', finish: 'gloss', rim: 'disc', rimColor: '#2a2c30', stripes: false, neon: 'off', tint: 1, spoiler: 'none', height: 'stock', plate: 'T ' + ((Math.random() * 9000 + 1000) | 0), engine: 2, handling: 2, brakes: 2, armor: 1, nitro: false });
+  if (typeof W !== 'undefined' && W && W.id === 'nyc' && Math.random() < 0.42) return Object.assign({}, CAR_DEF, { body: Math.random() < 0.75 ? 'm_taxi' : 'm_sedan', paint: '#f2c21b', finish: 'gloss', rim: 'disc', rimColor: '#2a2c30', stripes: false, neon: 'off', tint: 1, spoiler: 'none', height: 'stock', plate: 'T ' + ((Math.random() * 9000 + 1000) | 0), engine: 2, handling: 2, brakes: 2, armor: 1, nitro: false });
   if (Math.random() < 0.035) return Object.assign({}, CAR_DEF, { body: 'cybertruck', paint: '#b4b9be', finish: 'metallic', rim: 'disc', rimColor: '#2a2c30', stripes: false, spoiler: 'none', neon: 'off', tint: 2, height: 'stock', plate: 'CYBR ' + ((Math.random() * 900 + 100) | 0) });   // now and then a Cybertruck in traffic
-  const body = Math.random() < 0.13 ? pick(['bike', 'bike', 'outlaw', 'mudslinger', 'zippy', 'zippy']) : pick(['viper', 'brute', 'ranger', 'bubble', 'bubble', 'viper', 'brute', 'comet']);
-  return { body, paint: pick(TRAFFIC_COLORS), finish: Math.random() < 0.35 ? 'metallic' : 'gloss', stripes: Math.random() < 0.07, stripe: '#f2f2f2', rim: pick(['sport', 'disc', 'classic', 'mesh']), rimColor: pick(['#c9ccd2', '#c9ccd2', '#2a2c30', '#8a8f96']), wheel: 'm', spoiler: Math.random() < 0.12 ? 'lip' : 'none', neon: 'off', tint: Math.random() < 0.3 ? 2 : 1, height: body === 'ranger' && Math.random() < 0.5 ? 'lifted' : 'stock', plate: pick(['4KX 221', 'LMN 904', 'HVC 113', 'JTR 586', 'QWE 702', 'BRT 330']), engine: 2, handling: 2, brakes: 2, armor: 1, nitro: false };
+  const r = Math.random(), body = r < 0.13 ? pick(['bike', 'bike', 'outlaw', 'mudslinger', 'zippy', 'zippy']) : r < 0.3 ? pick(['viper', 'brute', 'ranger', 'bubble', 'bubble', 'viper', 'brute', 'comet']) : pick(TRAFFIC_MESH);
+  const B = BODIES[body];
+  return { body, paint: B.fixedPaint ? B.paint : pick(TRAFFIC_COLORS), finish: Math.random() < 0.35 ? 'metallic' : 'gloss', stripes: Math.random() < 0.07, stripe: '#f2f2f2', rim: pick(['sport', 'disc', 'classic', 'mesh']), rimColor: pick(['#c9ccd2', '#c9ccd2', '#2a2c30', '#8a8f96']), wheel: 'm', spoiler: Math.random() < 0.12 ? 'lip' : 'none', neon: 'off', tint: Math.random() < 0.3 ? 2 : 1, height: body === 'ranger' && Math.random() < 0.5 ? 'lifted' : 'stock', plate: pick(['4KX 221', 'LMN 904', 'HVC 113', 'JTR 586', 'QWE 702', 'BRT 330']), engine: 2, handling: 2, brakes: 2, armor: 1, nitro: false };
 }
-const POLICE_CFG = { body: 'brute', paint: '#0f1217', finish: 'gloss', stripes: false, stripe: '#fff', rim: 'disc', rimColor: '#2a2c30', wheel: 'm', spoiler: 'none', neon: 'off', tint: 2, height: 'stock', plate: 'PD 0451', engine: 3, handling: 3, brakes: 3, armor: 2, nitro: false };
+// everyday traffic is mostly the real models: lots of sedans, hatches and SUVs, now and then a bus, a limo or a fire engine
+const TRAFFIC_MESH = ['m_sedan', 'm_sedan', 'm_sedan', 'm_sedan', 'm_sedan', 'm_sedan', 'm_hatch', 'm_hatch', 'm_hatch', 'm_hatch', 'm_suv', 'm_suv', 'm_suv', 'm_suv', 'm_pickup', 'm_pickup', 'm_pickup', 'm_taxi', 'm_taxi', 'm_van', 'm_van', 'm_muscle', 'm_muscle2', 'm_sports', 'm_sports', 'm_cabrio', 'm_truck', 'm_truck', 'm_ambulance', 'm_bus', 'm_limo', 'm_firetruck'];
+const POLICE_CFG = { body: 'm_copsedan', paint: '#0f1217', finish: 'gloss', stripes: false, stripe: '#fff', rim: 'disc', rimColor: '#2a2c30', wheel: 'm', spoiler: 'none', neon: 'off', tint: 2, height: 'stock', plate: 'PD 0451', engine: 3, handling: 3, brakes: 3, armor: 2, nitro: false };
+const policeCfg = () => Object.assign({}, POLICE_CFG, { body: pick(MESH_COPS), plate: 'PD ' + ((Math.random() * 9000 + 1000) | 0) });
 
 // ---------- garage / showroom scene ----------
 const garage = { scene: null, cam: null, car: null, turn: null, yaw: 0.7, pitch: 0.16, dist: 8.6, drag: null, spin: 0.25, lastInteract: 0 };
@@ -460,9 +466,9 @@ function garageSetCar(cfg) {
 }
 function garageRender(dt, w, h) {
   if (!garage.drag && performance.now() - garage.lastInteract > 2500) garage.yaw += dt * garage.spin;
-  const c = garage.cam, d = garage.dist * (w / h < 0.8 ? 1.6 : 1);
-  c.position.set(Math.sin(garage.yaw) * d * Math.cos(garage.pitch), 0.7 + d * Math.sin(garage.pitch), Math.cos(garage.yaw) * d * Math.cos(garage.pitch));
-  c.lookAt(0, 0.7, 0);
+  const gd = garage.car ? garage.car.dims : null, d = garage.dist * (w / h < 0.8 ? 1.6 : 1) * (gd ? Math.max(1, gd.L / 4.8, gd.H / 1.9) : 1), ly = gd ? Math.max(0.7, gd.H * 0.42) : 0.7, c = garage.cam;   // buses and fire engines: step back
+  c.position.set(Math.sin(garage.yaw) * d * Math.cos(garage.pitch), ly + d * Math.sin(garage.pitch), Math.cos(garage.yaw) * d * Math.cos(garage.pitch));
+  c.lookAt(0, ly, 0);
   c.aspect = w / h;
   const narrow = w < 760;
   if (APP.mode === 'menu') { if (narrow) c.setViewOffset(w, h, 0, h * 0.2, w, h); else c.setViewOffset(w, h, -w * 0.2, 0, w, h); }
