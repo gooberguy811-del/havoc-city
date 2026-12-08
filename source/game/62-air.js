@@ -81,7 +81,7 @@ function genAirport(W, id) {
   // perimeter trees on the city side
   for (let u = -350; u <= 350; u += 25) { if (Math.abs(u) < 190) continue; const [x, z] = pt(u, -0.5); addTree(W, W.id === 'sand' ? 'palm' : 'oak', x, z, 0.9); }
   // parked planes
-  for (const [type, u, v, col, trim] of [['sparrow', -150, 96, '#f4f4f2', '#c8352b'], ['sparrow', -122, 96, '#f2f2ee', '#1f6fd6'], ['stinger', 130, 96, '#6b7580', '#1b1f24'], ['stinger', -248, 128, '#2f3a46', '#e2b33c'], ['bizjet', -92, 100, '#f4f4f2', '#1b2a3a'], ['liner', 218, 116, '#c9ccd1', '#1f6fd6'], ['jumbo', 292, 132, '#d8dbe0', '#c8352b']]) {
+  for (const [type, u, v, col, trim] of [['sparrow', -150, 96, '#f4f4f2', '#c8352b'], ['sparrow', -122, 96, '#f2f2ee', '#1f6fd6'], ['stinger', 130, 96, '#6b7580', '#1b1f24'], ['stinger', -248, 128, '#2f3a46', '#e2b33c'], ['bizjet', -92, 100, '#f4f4f2', '#1b2a3a'], ['liner', 160, 98, '#c9ccd1', '#1f6fd6'], ['jumbo', 86, 94, '#d8dbe0', '#c8352b']]) {
     const [x, z] = pt(u, v); ap.spots.push({ type, x, z, yaw: yaw(0, 1), col, trim });
   }
   // access road from the nearest city intersection to the terminal kerb

@@ -42,9 +42,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const L = jets.liner, J = jets.jumbo, B = jets.bizjet;
   if (L && J && B) {
     const cx = (L.x + J.x + B.x) / 3, cz = (L.z + J.z + B.z) / 3;
-    await still('overhead', [cx - 1, 420, cz + 1], [cx, 0, cz], 60);
+    await still('overhead', [cx - 1, 230, cz + 1], [cx, 0, cz], 60);
     await still('liner', [L.x + 38, 9, L.z + 34], [L.x, 4, L.z], 45);
-    await still('jumbo', [J.x - 60, 14, J.z + 55], [J.x, 7, J.z], 45);
+    await still('jumbo', [J.x + 75, 16, J.z + 50], [J.x, 7, J.z], 45);
     await still('bizjet', [B.x + 16, 4, B.z + 18], [B.x, 2, B.z], 45);
   }
   // the gate airliners (static, real model)
