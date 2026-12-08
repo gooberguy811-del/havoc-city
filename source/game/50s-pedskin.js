@@ -300,9 +300,9 @@ function pskGearGeo(id) {
     col(at(new THREE.SphereGeometry(0.112, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2 + 0.25), 0, -0.07, -0.006, 0, 0, 0, 1.0, 1.05, 1.08), '#ffffff');
     col(at(new THREE.CylinderGeometry(0.112, 0.11, 0.04, 18, 1, true), 0, -0.1, -0.006, 0, 0, 0, 1.03, 1, 1.1), '#e8e8e8');
   } else if (id === 'bucket') {   // a soft crown and a brim that slopes down
-    col(at(new THREE.LatheGeometry([[0.0, 0.03], [0.09, 0.03], [0.104, 0.0], [0.11, -0.06], [0.112, -0.075], [0.16, -0.105], [0.165, -0.11]].map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.035, -0.006, 0, 0, 0, 1, 1, 1.06), '#ffffff');
+    col(at(new THREE.LatheGeometry([[0.0, 0.03], [0.09, 0.03], [0.104, 0.0], [0.11, -0.06], [0.112, -0.075], [0.16, -0.105], [0.165, -0.11]].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.035, -0.006, 0, 0, 0, 1, 1, 1.06), '#ffffff');
   } else if (id === 'cowboy') {   // a pinched crown, and a wide brim curled up at the sides
-    col(at(new THREE.LatheGeometry([[0.0, 0.075], [0.05, 0.068], [0.085, 0.085], [0.102, 0.06], [0.11, -0.02], [0.112, -0.055]].map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.02, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#ffffff');
+    col(at(new THREE.LatheGeometry([[0.0, 0.075], [0.05, 0.068], [0.085, 0.085], [0.102, 0.06], [0.11, -0.02], [0.112, -0.055]].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 22), 0, -0.02, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#ffffff');
     const br = new THREE.RingGeometry(0.1, 0.205, 30, 3); br.rotateX(-Math.PI / 2); const q = br.attributes.position;
     for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), r = Math.hypot(x, z), side = Math.abs(x) / (r || 1); q.setY(i, Math.pow(Math.max(0, r - 0.12), 2) * 5.5 * side * side - Math.pow(Math.max(0, r - 0.15), 2) * 1.5 * (1 - side * side)); }
     col(at(br, 0, -0.075, -0.006, 0, 0, 0, 0.92, 1, 1.1), '#f4f4f4');

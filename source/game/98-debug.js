@@ -29,4 +29,4 @@ Object.assign(window.__havoc, { SPAWN, spawnSpots, spawnSnap, openSpawn, closeSp
 if (navigator.webdriver) SPAWN.auto = true;
 // v48 God mode
 Object.assign(window.__havoc, { GOD, godOn, godUpdate, openGod, godClose, godCar, godPlane, godGun, godTabs, godCarRain, godClearWanted, wreckVehicle, damageVehicle, vehicleImpact, crashPlane, damagePlane, heroDamage, saveSettings, settings, PLANE_DEFS, BODIES, APP, wreckVehicle, godOut, godPlaneSave });
-Object.assign(window.__havoc, { STYLE, styleOpen, styleClose, styleSet, styleCost, styleRender, HUM_HATS, HUM_GLASSES, HUM_ACCS, humGear, addCash, LOOK_SHOPS, storeInside });
+Object.assign(window.__havoc, { STYLE, styleOpen, styleClose, styleSet, styleCost, styleRender, HUM_HATS, HUM_GLASSES, HUM_ACCS, HUM_TOPS, HUM_OUTS, humGear, addCash, LOOK_SHOPS, storeInside });

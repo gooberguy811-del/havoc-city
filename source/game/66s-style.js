@@ -8,17 +8,18 @@ const STYLE = { open: false, cool: false, st: null, kind: '', tab: '', L0: null,
 const STYLE_PAL = ['#f2f2f2', '#c9ccd2', '#8a9199', '#3a3d42', '#121316', '#2a3550', '#1b2440', '#1f4fd1', '#6fb7ff', '#0fb5c9', '#1e8a4c', '#3f5f45',
   '#a3c639', '#f5b700', '#ff6a13', '#d22f3c', '#8a1c22', '#e85a9b', '#7b2fbe', '#6b4a2b', '#c9b79c', '#e8d6a0'];
 const STYLE_TABS = {
-  clothes: [['top', 'Tops'], ['bot', 'Bottoms'], ['shoes', 'Shoes'], ['socks', 'Socks'], ['hat', 'Hats'], ['glasses', 'Glasses'], ['acc', 'Extras']],
+  clothes: [['top', 'Tops'], ['out', 'Jackets'], ['bot', 'Bottoms'], ['shoes', 'Shoes'], ['socks', 'Socks'], ['hat', 'Hats'], ['glasses', 'Glasses'], ['acc', 'Extras']],
   barber: [['hair', 'Haircut'], ['hairCol', 'Colour'], ['beard', 'Beard']],
   surgeon: [['body', 'Body'], ['face', 'Face'], ['skin', 'Skin'], ['eyes', 'Eyes']]
 };
-const HUM_HAIR_PRICE = { bald: 15, buzz: 20, crew: 30, quiff: 45, spiky: 45, mohawk: 60, curly: 70, afro: 90, bob: 55, long: 80, ponytail: 50, bun: 50, pigtails: 50 };
+const HUM_HAIR_PRICE = { bald: 15, buzz: 20, crew: 30, quiff: 45, spiky: 45, mohawk: 60, curly: 70, afro: 90, bob: 55, long: 80, ponytail: 50, bun: 50, pigtails: 50, sidepart: 40, slick: 40, messy: 45, wavy: 85, dreads: 120 };
 const PAT_NAMES = { plain: 'Plain', stripes: 'Stripes', check: 'Check', camo: 'Camo', floral: 'Floral', logo: 'Logo' };
 
 // what the change from look A to look B costs: each garment you swap (or recolour) at its price, each cut, each operation
 function styleCost(A, B) {
   let c = 0; const ch = (...k) => k.some(x => JSON.stringify(A[x]) !== JSON.stringify(B[x])), pr = (T, id) => (T[id] || {}).price || 0;
   if (ch('top', 'topCol', 'topCol2', 'topPat')) c += pr(HUM_TOPS, B.top);
+  if (ch('out', 'outCol', 'outCol2', 'outPat')) c += pr(HUM_OUTS, B.out);
   if (ch('bot', 'botCol', 'botCol2', 'botPat')) c += pr(HUM_BOTS, B.bot);
   if (ch('shoes', 'shoeCol', 'shoeCol2')) c += pr(HUM_SHOES, B.shoes);
   if (ch('socks', 'sockCol')) c += pr(HUM_SOCKS, B.socks);
@@ -123,6 +124,7 @@ function styleRender() {
   };
   switch (STYLE.tab) {
     case 'top': opts(HUM_TOPS, 'top', null, ['police']); sw('Colour', 'topCol'); sw('Second colour', 'topCol2'); pats('topPat'); break;
+    case 'out': opts(HUM_OUTS, 'out'); sw('Colour', 'outCol'); sw('Second colour (cuffs, lining)', 'outCol2'); pats('outPat'); break;
     case 'bot': opts(HUM_BOTS, 'bot', null, ['police']); sw('Colour', 'botCol'); sw('Second colour', 'botCol2'); pats('botPat'); break;
     case 'shoes': opts(HUM_SHOES, 'shoes'); sw('Colour', 'shoeCol'); sw('Sole and stripe', 'shoeCol2'); break;
     case 'socks': opts(HUM_SOCKS, 'socks'); sw('Colour', 'sockCol'); break;
