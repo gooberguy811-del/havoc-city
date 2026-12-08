@@ -191,6 +191,7 @@ function acRender() {
   const ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate, lm = camera.layers.mask, bg = scene.background;
   renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.background = null; scene.overrideMaterial = ACFX.hot; camera.layers.set(1);
   renderer.render(scene, camera);
+  scene.overrideMaterial = null; pskHotPass(ACFX.hot);   // the real people skin themselves, so they get their own marker pass
   camera.layers.mask = lm; scene.overrideMaterial = null; scene.background = bg; renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sm;
   renderer.setRenderTarget(null);
   ACFX.mat.uniforms.t.value = GT;

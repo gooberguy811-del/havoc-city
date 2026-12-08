@@ -133,6 +133,7 @@ function beachDraw() {
 }
 // bathers: bare skin or a rashie on top, bright boardies or togs below
 function beachColors(p, swim) {
+  if (p.model >= 0) { p.model = -1; p.fat = rand(0.9, 1.25); }   // togs: the blocky look
   const s = p.slot, M = PED.mesh, skin = C(pick(SKIN)), top = Math.random() < 0.5 ? skin : C(pick(SWIM_COLS)), bot = C(pick(SWIM_COLS));
   M.head.setColorAt(s, skin); M.hair.setColorAt(s, C(pick(HAIR))); M.torso.setColorAt(s, top);
   M.ua.setColorAt(s * 2, top); M.ua.setColorAt(s * 2 + 1, top); M.la.setColorAt(s * 2, skin); M.la.setColorAt(s * 2 + 1, skin);

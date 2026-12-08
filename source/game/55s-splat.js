@@ -60,7 +60,8 @@ function splatBody(p, gx, gy, gz, v) {
     for (const i of kids) { Q[i * 3] = P[i * 3] - ox * s * RSTEP; Q[i * 3 + 1] = P[i * 3 + 1] - up * RSTEP; Q[i * 3 + 2] = P[i * 3 + 2] - oz * s * RSTEP; }
   }
   // soaked through
-  if (p.slot != null) {
+  if (p.model >= 0) p.blood = rand(0.3, 0.5);
+  else if (p.slot != null) {
     const M = PED.mesh, s = p.slot;
     for (const [m, per] of [['head', 1], ['hair', 1], ['torso', 1], ['ua', 2], ['la', 2], ['ul', 2], ['ll', 2]]) for (let j = 0; j < per; j++) {
       M[m].getColorAt(s * per + j, _sqC); _sqC.lerp(COL.blood2, rand(0.25, 0.45)); M[m].setColorAt(s * per + j, _sqC);

@@ -64,17 +64,19 @@ function initPeds() {
     for (let i = 0; i < PED.MAX * counts[k]; i++) { m.setMatrixAt(i, _zeroM); m.setColorAt(i, COL.white); }
     PED.mesh[k] = m;
   }
-  for (let i = 0; i < PED.MAX; i++) PED.list.push({ slot: i, active: false, pts: new Float32Array(45) });
+  for (let i = 0; i < PED.MAX; i++) PED.list.push({ slot: i, active: false, pts: new Float32Array(45), model: -1, skin: null });
+  pskInit(); PED.skin = PSK.ok ? pskFamily(PSK.adults, 220) : null;   // real people (50s-pedskin.js)
   PED.list[0].reserved = true; // the player character
 }
-function pedsAddTo(parent) { for (const k in PED.mesh) parent.add(PED.mesh[k]); }
+function pedsAddTo(parent) { for (const k in PED.mesh) parent.add(PED.mesh[k]); pskAddTo(PED.skin, parent); }
 function hidePed(p) {
   const s = p.slot, M = PED.mesh;
   M.head.setMatrixAt(s, _zeroM); M.hair.setMatrixAt(s, _zeroM); M.torso.setMatrixAt(s, _zeroM);
   for (const k of ['ua', 'la', 'ul', 'll']) { M[k].setMatrixAt(s * 2, _zeroM); M[k].setMatrixAt(s * 2 + 1, _zeroM); }
 }
-function clearPeds() { for (const p of PED.list) { if (p.active) hidePed(p); p.active = false; p.rag = null; } PED.bodies = 0; for (const k in PED.mesh) PED.mesh[k].instanceMatrix.needsUpdate = true; }
-function pedColors(p, look) {
+function clearPeds() { pskHideAll(PED.skin); for (const p of PED.list) { if (p.active) hidePed(p); p.active = false; p.rag = null; } PED.bodies = 0; for (const k in PED.mesh) PED.mesh[k].instanceMatrix.needsUpdate = true; }
+function pedColors(p, look) {   // (dressing someone up in colours puts them in the blocky look)
+  if (p.model >= 0) { p.model = -1; p.fat = rand(0.9, 1.25); }
   const s = p.slot, M = PED.mesh, skin = C(look.skin), shirt = C(look.shirt), pants = C(look.pants);
   M.head.setColorAt(s, skin); M.hair.setColorAt(s, C(look.hair)); M.torso.setColorAt(s, shirt);
   M.ua.setColorAt(s * 2, shirt); M.ua.setColorAt(s * 2 + 1, shirt); M.la.setColorAt(s * 2, skin); M.la.setColorAt(s * 2 + 1, skin);
@@ -86,6 +88,7 @@ function initPed(p, x, z, kind) {
   Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
+  const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); }   // a real person
 }
 // ---------- keeping off the road ----------
 const _prq = [];
@@ -173,6 +176,7 @@ function limbM(P, a, b, len) {
   _pp.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2); _s.set(1, clamp(L / len, 0.6, 1.4), 1); _m.compose(_pp, _q, _s); _s.set(1, 1, 1); return _m;
 }
 function pedMatrices(p, P, ends) {
+  if (p.model >= 0) { pskDraw(p, P, ends); return; }
   const s = p.slot, M = p.meshSet || PED.mesh, sc = p.scale;
   // torso basis
   const px = P[24], py = P[25], pz = P[26], nx = P[3], ny = P[4], nz = P[5];
@@ -287,7 +291,8 @@ function toRagdoll(p, vx, vz, speed, src) {
   const R = { pos: new Float32Array(60), prev: new Float32Array(60), n: 15, cons: [], acc: 0, still: 0, asleep: false, ends: Object.assign({}, ENDS_DEF), det: {}, spurt: [], pooled: false, slideD: 0, lx: 0, lz: 0, hx: null };
   R.pos.set(p.pts);
   const sc = p.scale;
-  for (const [a, b] of CONS) R.cons.push({ a, b, r: dist3(TPOSE[a], TPOSE[b]) * sc, min: false });
+  const rest = i => { const t = TPOSE[i], f = (p.fat || 1) - 1; return i >= 2 && i <= 7 ? [t[0] + (i % 2 === 0 ? 0.21 : -0.21) * f, t[1], t[2]] : t; };   // shoulders as wide as drawn
+  for (const [a, b] of CONS) R.cons.push({ a, b, r: dist3(rest(a), rest(b)) * sc, min: false });
   for (const [a, b, r] of MINS) R.cons.push({ a, b, r: r * sc, min: true });
   const up = 1.5 + speed * 0.2;
   for (let i = 0; i < 15; i++) {
@@ -489,6 +494,7 @@ function updatePeds(dt) {
   if (alive > target + 3) { const far = PED.list.filter(p => p.active && !p.rag && !p.isHero && !p.indoor && !p.mission && !p.cop && !p.clerk && !p.remote && !p.customer && !p.beach && Math.hypot(p.x - P.x, p.z - P.z) > 70); if (far.length) { hidePed(far[0]); far[0].active = false; } }
   vehiclePedHits();
   const cx = camera.position.x, cz = camera.position.z;
+  pskBegin(PED.skin);
   for (const p of PED.list) {
     if (!p.active) continue;
     if (p.rag) {
@@ -514,6 +520,7 @@ function updatePeds(dt) {
     if (far) { hidePed(p); continue; }
     if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
   }
+  pskEnd(PED.skin);
   if (G.onFoot) updateFocus();
   // slots are handed out lowest-first, so only draw (and upload) up to the highest one in use, not all of PED.MAX
   let top = -1; for (const p of PED.list) if (p.active && p.slot > top) top = p.slot;

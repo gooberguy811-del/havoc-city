@@ -68,7 +68,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.screenshot({ path: `${SP}/shots/${TAG}-menu.png` });
   const counts = {};
   for (const t of ['air', 'guns', 'items', 'people', 'chaos']) { await page.click(`#godTabs button[data-tab="${t}"]`); await sleep(150); counts[t] = await page.evaluate(() => document.querySelectorAll('#godGrid .godItem').length); }
-  ok(counts.air === 5 && counts.guns >= 9 && counts.items === 6 && counts.people === 2 && counts.chaos === 6, `every tab is filled (${JSON.stringify(counts)})`);
+  ok(counts.air === 8 && counts.guns >= 9 && counts.items === 6 && counts.people === 2 && counts.chaos === 6, `every tab is filled (${JSON.stringify(counts)})`);
   await page.click('#godTabs button[data-tab="air"]'); await sleep(200);
   await page.screenshot({ path: `${SP}/shots/${TAG}-menu-air.png` });
   await page.keyboard.press('Escape'); await sleep(400);
@@ -168,7 +168,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- back to Normal: everything as before ----
   await page.evaluate(() => { const H = window.__havoc; H.settings.mode = 'normal'; H.settings.godRide = 'on'; });
   await sleep(800);
-  const nm = await page.evaluate(() => { const H = window.__havoc; H.HERO.hurtT = 0; H.heroDamage(30, 'gun'); return { hp: H.HERO.hp, max: H.HERO.maxHp, chip: document.querySelector('#godChip').hidden, god: H.godOn() }; });
+  const nm = await page.evaluate(() => { const H = window.__havoc; H.HERO.hurtT = 0; H.heroDamage(30, 'gun'); return { hp: H.HERO.hp, max: H.HERO.maxHp, chip: document.querySelector('#godChip').hidden, god: H.godOn(), why: { onFoot: H.G.onFoot, down: H.G.down, rag: !!(H.HERO.p && H.HERO.p.rag) } }; });
+  console.log('  normal-mode state', JSON.stringify(nm.why));
   await page.keyboard.press('F1'); await sleep(400);
   const nm2 = await page.evaluate(() => window.__havoc.GOD.open);
   ok(nm.hp < nm.max && nm.chip && !nm.god && !nm2, `Normal mode: you get hurt again (${Math.round(nm.hp)}/${nm.max}), no GOD chip, F1 does nothing`);

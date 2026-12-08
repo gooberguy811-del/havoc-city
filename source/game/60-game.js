@@ -921,6 +921,7 @@ function renderGarageUI() {
 }
 const SET_SCHEMA = [
   { k: 'pedDensity', label: 'Pedestrians', sub: 'How many people walk the sidewalks', type: 'range', min: 0, max: 100, step: 5 },
+  { k: 'people', label: 'People look', sub: 'Real: textured 3D people. Simple: the blocky look, lighter on slow devices', type: 'seg', opts: [['real', 'Real'], ['simple', 'Simple']] },
   { k: 'trafficDensity', label: 'Traffic', sub: 'How many cars are on the road', type: 'range', min: 0, max: 100, step: 5 },
   { k: 'police', label: 'Police', sub: 'Turn off, or set how hard they chase', type: 'seg', opts: [['off', 'Off'], ['low', 'Low'], ['normal', 'Normal'], ['high', 'High']] },
   { k: 'pvp', label: 'Player damage', sub: 'Whether other players can hurt you, and you them', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },

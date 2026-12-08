@@ -94,9 +94,11 @@ function initKids() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
   const counts = { head: 1, hair: 1, torso: 1, ua: 2, la: 2, ul: 2, ll: 2 };
   for (const k in counts) { const m = new THREE.InstancedMesh(roundPart(k), mat, KIDS.N * counts[k]); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = true; m.visible = false; for (let i = 0; i < KIDS.N * counts[k]; i++) { m.setMatrixAt(i, _zeroM); m.setColorAt(i, COL.white); } KIDS.mesh[k] = m; scene.add(m); }
-  for (let i = 0; i < KIDS.N; i++) KIDS.list.push({ slot: i, meshSet: KIDS.mesh, pts: new Float32Array(45), x: 0, y: 0, z: 0, h: 0, sp: 0, phase: 0, state: 'walk', running: false, scale: 0.6, fat: 1, on: false });
+  KIDS.skin = PSK.ok && PSK.child >= 0 ? pskFamily([PSK.child], KIDS.N + 8) : null; pskAddTo(KIDS.skin, scene);   // the real kid model
+  for (let i = 0; i < KIDS.N; i++) KIDS.list.push({ model: -1, skin: KIDS.skin, meshSet: KIDS.mesh, pts: new Float32Array(45), x: 0, y: 0, z: 0, h: 0, sp: 0, phase: 0, state: 'walk', running: false, scale: 0.6, fat: 1, on: false });
 }
 function hideKids() {
+  pskHideAll(KIDS.skin);
   for (const k of KIDS.list) { k.on = false; const s = k.slot, M = KIDS.mesh; M.head.setMatrixAt(s, _zeroM); M.hair.setMatrixAt(s, _zeroM); M.torso.setMatrixAt(s, _zeroM); for (const p of ['ua', 'la', 'ul', 'll']) { M[p].setMatrixAt(s * 2, _zeroM); M[p].setMatrixAt(s * 2 + 1, _zeroM); } }
   for (const m in KIDS.mesh) { KIDS.mesh[m].instanceMatrix.needsUpdate = true; KIDS.mesh[m].visible = false; } KIDS.shown = false;
 }
@@ -121,14 +123,17 @@ function updateKids(dt) {
     KIDS.list.forEach((k, i) => {
       if (i >= n) { k.on = false; return; }
       const [x, z] = kidTarget(s); Object.assign(k, { on: true, x, z, y: s.h, h: Math.random() * TAU, sp: 0, phase: Math.random() * TAU, wait: rand(0, 3), tx: x, tz: z, scale: rand(0.55, 0.68), running: false, state: 'walk' });
+      const CM = KIDS.skin && settings.people !== 'simple' && PSK.models[PSK.child];
+      k.model = CM ? PSK.child : -1; k.mu = CM ? k.scale * 1.83 / CM.h : 1; k.fat = CM ? CM.bind.shoulder / (0.21 * k.scale) : 1; pskLook(k);
       const M = KIDS.mesh, sl = k.slot, look = { skin: C(pick(SKIN)), hair: C(pick(HAIR)), shirt: C(pick(SH)), pants: C(pick(['#2a3550', '#3d4a3a', '#5a4632', '#1f1f22', '#7a7f88'])) };
       M.head.setColorAt(sl, look.skin); M.hair.setColorAt(sl, look.hair); M.torso.setColorAt(sl, look.shirt);
       for (const j of [0, 1]) { M.ua.setColorAt(sl * 2 + j, look.shirt); M.la.setColorAt(sl * 2 + j, look.skin); M.ul.setColorAt(sl * 2 + j, look.pants); M.ll.setColorAt(sl * 2 + j, look.pants); }
     });
     for (const m in KIDS.mesh) KIDS.mesh[m].instanceColor.needsUpdate = true;
-    for (const k of KIDS.list) if (!k.on) { const M = KIDS.mesh, sl = k.slot; M.head.setMatrixAt(sl, _zeroM); M.hair.setMatrixAt(sl, _zeroM); M.torso.setMatrixAt(sl, _zeroM); for (const p of ['ua', 'la', 'ul', 'll']) { M[p].setMatrixAt(sl * 2, _zeroM); M[p].setMatrixAt(sl * 2 + 1, _zeroM); } }
+    for (const k of KIDS.list) if (!k.on || k.model >= 0) { const M = KIDS.mesh, sl = k.slot; M.head.setMatrixAt(sl, _zeroM); M.hair.setMatrixAt(sl, _zeroM); M.torso.setMatrixAt(sl, _zeroM); for (const p of ['ua', 'la', 'ul', 'll']) { M[p].setMatrixAt(sl * 2, _zeroM); M[p].setMatrixAt(sl * 2 + 1, _zeroM); } }
   }
   // wander and play: walk or run somewhere in the yard, stop, look around, go again
+  pskBegin(KIDS.skin);
   for (const k of KIDS.list) {
     if (!k.on) continue;
     if (k.wait > 0) { k.wait -= dt; k.sp = lerp(k.sp, 0, damp(8, dt)); }
@@ -141,6 +146,7 @@ function updateKids(dt) {
     k.phase += Math.abs(k.sp) * dt * TAU / (k.running ? 1.5 : 0.9);
     poseWalk(k); pedMatrices(k, k.pts, ENDS_DEF);
   }
+  pskEnd(KIDS.skin);
   for (const m in KIDS.mesh) { KIDS.mesh[m].instanceMatrix.needsUpdate = true; KIDS.mesh[m].visible = !!KIDS.shown; }
   // a reminder at the gate
   const h = HERO.p; if (G.onFoot && h && inSchoolGrounds(h.x, h.z) && GT - KIDS.warnT > 20) { KIDS.warnT = GT; feed('School grounds: weapons are not allowed here', 'blue'); }
