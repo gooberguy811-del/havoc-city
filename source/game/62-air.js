@@ -252,7 +252,7 @@ function nearPlane() {
 function enterPlane(pl) {
   heroHide(); G.plane = pl; pl.pilot = true; pl.byPlayer = true; HERO.chute = null; baseAircraftTaken(pl);
   CAM.h = pl.yaw; resetCamera(); SFX.door(); HUD.exitHintT = 7;
-  feed(`Flying the ${pl.def.name}. Full throttle down the runway, then climb`, 'blue');
+  if (!pl.godAir) feed(`Flying the ${pl.def.name}. Full throttle down the runway, then climb`, 'blue');   // the God menu says its own
 }
 function leavePlane() {
   const pl = G.plane; if (!pl || G.down) return;

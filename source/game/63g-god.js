@@ -119,8 +119,8 @@ function godPlane(type) {
     if (!heli) { const sp = Math.max(D.vstall * 1.6, 34); pl.V.set(Math.sin(h) * sp, 0, Math.cos(h) * sp); pl.T = 0.85; }
     pl.sync();
     if (G.onFoot) heroHide();
-    enterPlane(pl);
-    feed(`Spawned a ${D.name} in the air`, 'green');
+    pl.godAir = true; enterPlane(pl); pl.godAir = false;
+    feed(`Spawned a ${D.name}, ${heli ? 'hovering' : 'already flying'}. ${heli ? 'Space to climb, Shift to drop' : 'Space to climb, Shift to dive'}`, 'green');
   } else feed(`Spawned: ${D.name}`, 'green');
 }
 function godGun(i) {
