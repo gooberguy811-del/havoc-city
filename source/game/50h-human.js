@@ -407,7 +407,7 @@ void main() {
     col = mix(col, uLip, smoothstep(0.15, 0.7, fm.r) * 0.85);
     col *= 1.0 - smoothstep(0.3, 0.9, fm.g) * 0.25;
     vec3 e = m - jEye; float bx = e.x / 0.03, arc = 0.017 + 0.005 * (1.0 - bx * bx);
-    float bw = 0.0034 * (1.0 - 0.5 * max(bx, 0.0)), bk = (bx > -0.9 && bx < 1.15 && p.z > jEye.z - 0.012) ? 1.0 - smoothstep(bw * 0.5, bw, abs(e.y - arc)) : 0.0;
+    float bw = 0.0034 * (1.0 - 0.5 * max(bx, 0.0)), bk = (bx > -0.9 && bx < 1.15 && p.z > jEye.z - 0.03 && vN.z > 0.3) ? 1.0 - smoothstep(bw * 0.5, bw, abs(e.y - arc)) : 0.0;
     if (bk > 0.0) { col = mix(col, uBrow, 0.8 * bk); isSkin *= 1.0 - bk; }
     vec3 l = p - jLips; float bd = 0.0;
     bool jaw = p.y < jLips.y + 0.03 && p.y > jLips.y - 0.085 && p.z > jLips.z - 0.11 + max(0.0, jLips.y - 0.03 - p.y) * 0.2 && m.x < 0.075;

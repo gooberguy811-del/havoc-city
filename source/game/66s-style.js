@@ -142,7 +142,7 @@ function styleRender() {
     case 'beard': opts(HUM_BEARDS, 'beard', id => id === 'none' ? 15 : 25); sw('Beard colour', 'beardCol', HUM_HAIRCOLS); break;
     case 'body': {
       const box = document.createElement('div'); box.className = 'stOpts stTwo';
-      for (const [g, name] of [[0, 'Woman'], [1, 'Man']]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'stOpt' + (Math.round(L.body.g) === g ? ' on' : ''); b.innerHTML = '<b></b>'; b.querySelector('b').textContent = name; b.onclick = () => styleSet(M => { M.body.g = g; }); box.appendChild(b); }
+      for (const [g, name] of [[0, 'Woman'], [1, 'Man']]) { const b = document.createElement('button'); b.type = 'button'; b.className = 'stOpt' + (Math.round(L.body.g) === g ? ' on' : ''); b.innerHTML = '<b></b>'; b.querySelector('b').textContent = name; b.onclick = () => styleSet(M => { M.body.g = g; if (!g) M.beard = 'none'; }); box.appendChild(b); }   // a new woman comes out clean-shaven
       body.appendChild(box);
       slider('In between', 'g', 0, 1, 'woman · man'); slider('Height', 'ht', 0.9, 1.1, 'short · tall'); slider('Muscle', 'mu', 0, 1, 'soft · ripped'); slider('Weight', 'wt', 0, 1, 'thin · heavy');
       slider('Chest', 'chest', -1, 1, 'flat · full'); slider('Belly', 'belly', -1, 1, 'flat · round'); slider('Bum', 'butt', -1, 1, 'flat · round'); break;
