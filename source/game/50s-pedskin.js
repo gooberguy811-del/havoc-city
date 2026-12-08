@@ -340,7 +340,12 @@ function pskGearGeo(id) {
     col(at(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 14, 1, false, 0, Math.PI), 0, 0.1, -0.06, Math.PI / 2, 0, Math.PI / 2, 1, 1, 0.98), '#ffffff');
     col(at(new THREE.BoxGeometry(0.2, 0.13, 0.05), 0, -0.14, -0.13), '#e6e6e6');
   } else if (id === 'straps') {
-    for (const s of [-1, 1]) { col(at(new THREE.BoxGeometry(0.035, 0.36, 0.012), s * 0.075, 0.02, 0.005, -0.15), '#1c1d20'); col(at(new THREE.BoxGeometry(0.035, 0.012, 0.19), s * 0.075, 0.155, 0.085), '#1c1d20'); }
+    // flat bands up the back, over the top of each shoulder and down the chest (y, z from the anchor; measured on the bodies)
+    const path = [[-0.1, 0.006], [0.0, 0.008], [0.09, -0.002], [0.152, 0.03], [0.172, 0.06], [0.164, 0.098], [0.128, 0.148], [0.075, 0.182], [0.04, 0.19]];
+    for (const s of [-1, 1]) for (let k = 1; k < path.length; k++) {
+      const [y0, z0] = path[k - 1], [y1, z1] = path[k], dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dy, dz);
+      col(at(new THREE.BoxGeometry(0.034, len + 0.006, 0.008), s * 0.1, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(dz, dy)), '#1c1d20');
+    }
     col(at(new THREE.BoxGeometry(0.2, 0.02, 0.13), 0, -0.21, -0.06), '#1c1d20');
   }
   const g = mergeGeos(parts); g.computeVertexNormals(); return g;
