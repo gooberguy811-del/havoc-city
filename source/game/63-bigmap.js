@@ -76,7 +76,7 @@ function drawBigMap() {
   g.setTransform(s, 0, 0, s, tx, ty);
   if (W.miniDraw) {   // the real map: pictures in tiles, a few more each frame until the view is sharp
     cancelAnimationFrame(BM.more || 0);
-    if (W.miniDraw(g, -tx / s, -ty / s, (w - tx) / s, (h - ty) / s, s, 4) >= 4) BM.more = requestAnimationFrame(() => drawBigMap());
+    BM.more = W.miniDraw(g, -tx / s, -ty / s, (w - tx) / s, (h - ty) / s, s, 4) >= 4 ? requestAnimationFrame(() => { BM.more = 0; drawBigMap(); }) : 0;   // 0 once the view is complete
   } else {
     if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
     g.fillStyle = (W.miniFlat || '#1f232b'); g.fill(M.flats);
