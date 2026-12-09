@@ -18,7 +18,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 };
 
-const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godNitro: 'on', godAir: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
+const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', potato: 'off', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godNitro: 'on', godAir: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
 const settings = Object.assign({}, SETTINGS_DEF, store.get('havoc.settings', {}));
 const CAR_DEF = { body: 'viper', paint: '#d22f3c', finish: 'gloss', stripes: false, stripe: '#f4f4f4', rim: 'sport', rimColor: '#c9ccd2', wheel: 'm', spoiler: 'none', neon: 'off', tint: 1, height: 'stock', plate: 'HAVOC', engine: 2, handling: 2, brakes: 2, armor: 1, nitro: true };
 const carCfg = Object.assign({}, CAR_DEF, store.get('havoc.car', {}));
@@ -388,7 +388,8 @@ const DECALS = {
   max: 260, i: 0, mesh: null, grow: [],
   init() {
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: TEX.splat, transparent: true, depthWrite: false, roughness: 0.25, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: TEX.splat, transparent: true, depthWrite: false, roughness: POT.on ? 0.6 : 0.25, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'decal';   // (no potato skin on the butter)
     this.mesh = new THREE.InstancedMesh(geo, mat, this.max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.receiveShadow = true;
     for (let k = 0; k < this.max; k++) { this.mesh.setMatrixAt(k, _zeroM); this.mesh.setColorAt(k, C('#5a0408')); }
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -400,7 +401,7 @@ const DECALS = {
   },
   splat(x, z, size, kind, growTo, y, rate) {
     const idx = this.i++ % this.max;
-    const col = kind === 1 ? C(pick(['#121110', '#1a1714'])) : C(pick(['#5c0309', '#6e050c', '#4a0206', '#7a0a10']));
+    const col = kind === 1 ? C(pick(['#121110', '#1a1714'])) : POT.on ? C(pick(['#f0b41c', '#e6a210', '#f5c535', '#dc960c'])) : C(pick(['#5c0309', '#6e050c', '#4a0206', '#7a0a10']));   // potato mode: butter
     this.mesh.setColorAt(idx, col); this.mesh.instanceColor.needsUpdate = true;
     const rot = Math.random() * TAU;
     this.grow = this.grow.filter(g => g.idx !== idx);

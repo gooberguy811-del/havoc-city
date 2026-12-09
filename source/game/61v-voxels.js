@@ -51,8 +51,9 @@ function voxMaterial(s, tex, rest) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute vec2 aVx;\nattribute float aHide;\nvarying float vFacade;\nuniform vec4 uSecBox[4];\nuniform vec4 uSecUV[4];\nuniform float uSecY[4];\nuniform vec2 uRoof[4];\nuniform vec3 uRest;\n' + sh.vertexShader.replace('#include <uv_vertex>', VOX_UV_GLSL).replace('#include <begin_vertex>', VOX_HIDE_GLSL);
     sh.fragmentShader = 'varying float vFacade;\n' + sh.fragmentShader.replace('#include <map_fragment>', VOX_MAP_GLSL).replace('#include <emissivemap_fragment>', VOX_EMIS_GLSL);
+    potPatch(sh, null);   // potato mode (69p-potato.js)
   };
-  m.customProgramCacheKey = () => 'vox-' + tex;
+  m.customProgramCacheKey = () => 'vox-' + tex + potKey();
   return m;
 }
 // hide parts of the building's normal mesh: at first only the walls themselves (the blocks wear the same facade);

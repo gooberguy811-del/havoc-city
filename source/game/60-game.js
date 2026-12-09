@@ -700,7 +700,7 @@ function loadWorld(id) {
   if (W && W.group) { scene.remove(W.group); W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const v of [...VEH.list]) v.remove();
   G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); acReset(); TZ_RESET(); clearSkids();
-  for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear();
+  for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear(); potClear();
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
@@ -844,7 +844,7 @@ function gameUpdate(rdt) {
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   if (PED.skin && PED.skin.open) { bikeRiders(); pskEnd(PED.skin); }   // riders join the people drawn this frame (opened in updatePeds)
-  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
+  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt); potUpdate(dt);
   updateTrafficLights();
   updateCamera(rdt); updateTreeTiles(); envUpdate(rdt); updateGlow(); SFX.update(dt); updateHUD(rdt);
   const slowOn = G.slowmo > 0 && !G.down;
@@ -953,6 +953,7 @@ const SET_SCHEMA = [
   { k: 'voxel', label: 'Block size', sub: 'How big the blocks are when a building breaks apart. Smaller blocks look more detailed but cost frame rate (huge towers use bigger blocks automatically). Applies to buildings you damage from now on', type: 'range', min: 0.4, max: 3, step: 0.1, unit: ' m' },
   { k: 'debris', label: 'Debris limit', sub: 'How many loose blocks and chunks can lie around at once. 0 turns debris off; high numbers look great but cost frame rate. Z clears it all', type: 'range', min: 0, max: 5000, step: 100, unit: '' },
   { k: 'quality', label: 'Graphics', sub: 'Shadows, resolution, draw distance', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
+  { k: 'potato', label: 'Potato mode', sub: 'Everything turns into potato. The sun is a potato, the gory bits are chunks of potato and the blood is butter', type: 'seg', opts: [['off', 'Off'], ['on', 'On']] },
   { k: 'bloom', label: 'Glow', sub: 'Neon, headlights and explosions glow (Medium and High graphics)', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'units', label: 'Speed units', type: 'seg', opts: [['kmh', 'km/h'], ['mph', 'mph']] },
   { k: 'volume', label: 'Volume', type: 'range', min: 0, max: 100, step: 5 }
@@ -981,6 +982,7 @@ function onSettingChange(k) {
   if (k === 'volume') SFX.setVolume(settings.volume);
   if ((k === 'time' || k === 'weather') && APP.worldId) applyTime();
   if (k === 'quality' || k === 'battery') applyQuality();
+  if (k === 'potato') potApply();
   if (k === 'debris') resizeRubble();
   if (k === 'police' && settings.police === 'off') resetWanted();
   if (k === 'guns' && settings.guns === 'off') selectWeapon(0);
@@ -1051,7 +1053,7 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 function boot() {
-  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
+  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); potApply(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
   // map previews
   for (const card of $$('.mapcard')) {
     if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it

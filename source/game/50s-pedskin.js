@@ -33,8 +33,9 @@ function pskPatch(mat, fam, kind, mask) {
     }
     sh.vertexShader = v;
     if (kind === 'std') sh.fragmentShader = 'varying vec4 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
+    potPatch(sh, null, kind === 'std' ? POT_PSK_FRAG : '');   // potato mode (69p-potato.js)
   };
-  mat.customProgramCacheKey = () => 'psk-' + kind;
+  mat.customProgramCacheKey = () => 'psk-' + kind + potKey();
   return mat;
 }
 function pskGeo(L) {

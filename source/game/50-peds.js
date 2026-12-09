@@ -327,6 +327,7 @@ function detach(p, name) {
   const kick = () => rand(-2.5, 2.5);
   for (const i of [ni, ...childOf]) { R.prev[i * 3] -= kick() * RSTEP; R.prev[i * 3 + 1] -= rand(1, 3) * RSTEP; R.prev[i * 3 + 2] -= kick() * RSTEP; }
   R.spurt.push({ i: j, t: 3.5 }, { i: ni, t: 2.5 });
+  if (POT.on) potChunks(R.pos[j * 3], R.pos[j * 3 + 1] - 0.2, R.pos[j * 3 + 2], 3, 0.6);   // potato mode: a few chunks of potato fly off
 }
 function ragTick(p, R) {
   const P = R.pos, Q = R.prev, n = R.n, g = RGRAV * RSTEP * RSTEP;

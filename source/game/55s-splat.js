@@ -74,7 +74,8 @@ function splatBody(p, gx, gy, gz, v) {
     const b = Math.random() * TAU, sp = rand(1.5, 12) * k;
     FX.blood.emit(gx + rand(-0.4, 0.4), gy + rand(0.05, 0.4), gz + rand(-0.4, 0.4), Math.cos(b) * sp, rand(1, 6) * k, Math.sin(b) * sp, rand(0.8, 1.6), rand(0.06, 0.17), Math.random() < 0.5 ? COL.blood : COL.blood2, 1, 16, 0.3, 0, 1);
   }
-  for (let n = 0; n < (high ? 34 : 16); n++) {
+  if (POT.on) potChunks(gx, gy, gz, high ? 18 : 9, k);   // potato mode: the bits are chunks of potato
+  else for (let n = 0; n < (high ? 34 : 16); n++) {
     const b = Math.random() * TAU, sp = rand(2, 9) * k, c = Math.random();
     FX.debris.emit(gx + rand(-0.3, 0.3), gy + 0.2, gz + rand(-0.3, 0.3), Math.cos(b) * sp, rand(2, 7) * k, Math.sin(b) * sp, rand(2.5, 4), rand(0.06, 0.16), c < 0.55 ? SPLAT_COL.meat : c < 0.85 ? SPLAT_COL.gut : SPLAT_COL.bone, 1, 18, 0.3, 0, 3);
   }
