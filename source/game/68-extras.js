@@ -534,7 +534,7 @@ function stepHeli(pl, dt) {
   } else if (pl.y > g + 0.3) pl.ground = false;
   const h = planeHit(pl);
   if (h) {
-    if (hs > 16 || V.y < -12) { if (h.b.struct) hitStruct(h.b.struct, 200 + hs * 6, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false); return; }
+    if (hs > 16 || V.y < -12) { if (h.b.struct) hitStruct(h.b.struct, 200 + hs * 6, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false, h); return; }
     if (h.y > h.b.h - 1.5 && V.y <= 0) { pl.y = h.b.h + 0.02; V.y = 0; pl.ground = true; }   // touched down on a roof
     else { pl.x = ox; pl.z = oz; V.x *= -0.3; V.z *= -0.3; damagePlane(pl, hs * 1.5); SFX.thud(hs, pl.x, pl.z); }
   }

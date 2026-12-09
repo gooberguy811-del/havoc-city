@@ -311,6 +311,80 @@ function planeRayHit(pl, ox, oy, oz, dx, dy, dz, far) {
   let t = -1; for (const h of _plHits) if (h.distance < far && (t < 0 || h.distance < t)) t = h.distance;
   _plHits.length = 0; return t;
 }
+// ---------- wrecks: crumpling, falling, clearing away ----------
+// the plane's own box (in its own frame, wheels at 0), for where a hit from some direction lands first
+const _wbB = new THREE.Box3(), _wbM = new THREE.Matrix4(), _wbV = new THREE.Vector3(), _wbD = new THREE.Vector3(), _wbF = new THREE.Frustum(), _wbP = new THREE.Matrix4(), _wbS = new THREE.Sphere();
+function planeLocalBox(pl) {
+  if (pl._bb) return pl._bb;
+  const root = pl.m.root, B = new THREE.Box3(); root.updateMatrixWorld(true); _wbM.copy(root.matrixWorld).invert();
+  root.traverse(o => {   // from the points themselves: a model's stored box can be padded out (so it's never culled too early)
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    _wbP.multiplyMatrices(_wbM, o.matrixWorld); const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 3000));
+    for (let i = 0; i < a.count; i += st) B.expandByPoint(_wbV.fromBufferAttribute(a, i).applyMatrix4(_wbP));
+  });
+  if (B.isEmpty()) B.set(new THREE.Vector3(-pl.def.span / 2, 0, -pl.def.len / 2), new THREE.Vector3(pl.def.span / 2, 3, pl.def.len / 2));
+  return (pl._bb = B);
+}
+// fold the metal in round a world point, pushed along a direction (unit), by an impact speed e (m/s)
+function planeCrumple(pl, wx, wy, wz, dx, dy, dz, e) {
+  const D = pl.def, R = clamp(D.len * 0.16 + e * 0.04, 1.4, 9), depth = clamp(e * 0.035, 0.25, Math.max(0.8, D.len * 0.11));
+  pl.sync(); pl.m.root.updateMatrixWorld(true);
+  pl.m.root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.isInstancedMesh) return;
+    if (!o.userData.ownGeo) { o.geometry = o.geometry.clone(); o.userData.ownGeo = true; }   // its own copy to bend
+    _wbM.copy(o.matrixWorld).invert(); const sc = o.matrixWorld.getMaxScaleOnAxis() || 1;
+    _wbV.set(wx, wy, wz).applyMatrix4(_wbM); _wbD.set(dx, dy, dz).transformDirection(_wbM);
+    const r = R / sc, r2 = r * r, dp = depth / sc, g = o.geometry, a = g.attributes.position.array, cx = _wbV.x, cy = _wbV.y, cz = _wbV.z;
+    let any = false;
+    for (let i = 0; i < a.length; i += 3) {
+      const ex = a[i] - cx, ey = a[i + 1] - cy, ez = a[i + 2] - cz, d2 = ex * ex + ey * ey + ez * ez; if (d2 > r2) continue;
+      let f = 1 - Math.sqrt(d2) / r; f = f * f * (3 - 2 * f);
+      const h = _hash(a[i], a[i + 1], a[i + 2]), amt = dp * f * (0.6 + h * 0.8);
+      a[i] += _wbD.x * amt + (h - 0.5) * amt * 0.5; a[i + 1] += _wbD.y * amt + (_hash(a[i + 2], a[i], 1) - 0.5) * amt * 0.5; a[i + 2] += _wbD.z * amt + (_hash(1, a[i + 1], a[i]) - 0.5) * amt * 0.5; any = true;
+    }
+    if (any) { g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); }
+  });
+  pl._hm = null;   // the bullet hitbox follows the new shape
+}
+// a hit from a direction (the way it was going): it lands on the part that meets it first, and a wing or two bends too
+function planeCrumpleToward(pl, dx, dy, dz, e) {
+  const B = planeLocalBox(pl), c = Math.cos(pl.yaw), s = Math.sin(pl.yaw);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c, hx = (B.max.x - B.min.x) / 2, hy = (B.max.y - B.min.y) / 2, hz = (B.max.z - B.min.z) / 2;
+  const px = (B.max.x + B.min.x) / 2 + lx * hx, py = (B.max.y + B.min.y) / 2 + dy * hy, pz = (B.max.z + B.min.z) / 2 + lz * hz;
+  const w = (x, y, z, k, ddx, ddy, ddz) => planeCrumple(pl, pl.x + x * c + z * s, pl.y + y, pl.z - x * s + z * c, ddx, ddy, ddz, e * k);
+  w(px, py, pz, 1, dx, dy, dz);
+  for (let k = 0; k < 2; k++) { const side = Math.random() < 0.5 ? -1 : 1; w(side * hx * rand(0.6, 0.95), (B.max.y + B.min.y) / 2, (B.max.z + B.min.z) / 2 + rand(-0.3, 0.3) * hz, 0.45, 0, -0.7, -0.7); }
+}
+// falling: gravity, a tumble, walls stop it going sideways; it lands on the ground or a roof and folds again
+function planeWreckFall(pl, dt) {
+  const V = pl.V; V.y -= GRAV * dt; const k = Math.exp(-0.3 * dt); V.x *= k; V.z *= k;
+  pl.x += V.x * dt; pl.y += V.y * dt; pl.z += V.z * dt;
+  pl.roll += pl.spinR * dt; pl.pitch = clamp(pl.pitch + pl.spinP * dt, -1.1, 1.1); pl.yaw += pl.spinY * dt;
+  if (Math.random() < 0.7) FX.smoke.emit(pl.x + rand(-1, 1), pl.y + 1.5, pl.z + rand(-1, 1), rand(-0.3, 0.3), rand(0.5, 1.5), rand(-0.3, 0.3), rand(2, 4), rand(1.5, 3), COL.dark, 0.55, -0.1, 0.25, 1.1, 4);
+  const h = planeHit(pl);
+  if (h) {   // against a wall: out the nearest side, and it bounces off weakly (sitting on a lower roof edge, it just slides)
+    const b = h.b, e0 = h.x - b.x0, e1 = b.x1 - h.x, e2 = h.z - b.z0, e3 = b.z1 - h.z, m = Math.min(e0, e1, e2, e3);
+    if (m < b.h - h.y) {
+      const nx = m === e0 ? -1 : m === e1 ? 1 : 0, nz = nx ? 0 : m === e2 ? -1 : 1, vn = V.x * nx + V.z * nz;
+      pl.x += nx * (m + 0.05); pl.z += nz * (m + 0.05); if (vn < 0) { V.x -= 1.2 * vn * nx; V.z -= 1.2 * vn * nz; }
+    }
+  }
+  const water = W.waters && waterAt(pl.x, pl.z), g = water ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+  if (pl.y > g) return;
+  const imp = -V.y; pl.y = g; pl.fall = false; pl.ground = true; pl.wreckT = GT;
+  pl.roll = clamp(wrapA(pl.roll), -0.5, 0.5); pl.pitch = clamp(pl.pitch, -0.25, 0.2);   // it ends up lying on its belly, folded
+  if (water) { splash(pl.x, pl.z, 12); SFX.splashBig(0.8); pl.sinkT = 0; V.set(0, 0, 0); return; }
+  if (imp > 4) planeCrumpleToward(pl, V.x / imp * 0.3, -1, V.z / imp * 0.3, imp);
+  V.set(0, 0, 0);
+  if (imp > 9) explode(pl.x, g + 1, pl.z, pl.def.kind === 'jet' ? 2 : 1.5, pl.byPlayer ? 'hero' : null, null, false);
+  else SFX.thud(clamp(imp * 2, 3, 12), pl.x, pl.z);
+  for (let q = 0; q < 3; q++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(20, 35), g > heightAt(pl.x, pl.z) + 1 ? g : undefined);
+}
+// is any of it on screen?
+function planeSeen(pl) {
+  _wbP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _wbF.setFromProjectionMatrix(_wbP);
+  _wbS.center.set(pl.x, pl.y + 1.5, pl.z); _wbS.radius = Math.max(pl.def.len, pl.def.span) * 0.6; return _wbF.intersectsSphere(_wbS);
+}
 function damagePlane(pl, dmg, src) {
   if (pl.wreck || dmg <= 0 || godPlaneSafe(pl)) return;
   pl.hp -= dmg; if (isPlayerSrc(src)) pl.lastPlayerHit = GT;
@@ -319,19 +393,28 @@ function damagePlane(pl, dmg, src) {
 function damagePlanesAt(x, y, z, R, power, src) {
   for (const pl of PLANES.list) { if (pl.wreck || pl.remote) continue; const d = Math.hypot(pl.x - x, pl.y + 1.4 - y, pl.z - z); if (d < R) damagePlane(pl, (1 - d / R) * 80 * power, src); }
 }
-function crashPlane(pl, src, water) {
+function crashPlane(pl, src, water, hit) {
   if (pl.wreck) return;
   if (godPlaneSafe(pl)) { godPlaneSave(pl, water); return; }   // god mode, plane damage off
-  pl.wreck = true; pl.dead = true; pl.T = 0; const s = pl.V.length();
+  pl.wreck = true; pl.dead = true; pl.T = 0; const V = pl.V, s = V.length();
   const pilot = pl === G.plane;
   if (water) { splash(pl.x, pl.z, 14); SFX.splashBig(1); pl.sinkT = 0; }
   else {
     explode(pl.x, pl.y + 1.2, pl.z, pl.def.kind === 'jet' ? 3.2 : 2.4, pilot || pl.byPlayer ? 'hero' : src, null, s > 45);
-    for (let k = 0; k < 4; k++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(25, 45));
     pl.m.root.traverse(o => { if (o.isMesh && o.material !== PLANES.mats.glass) o.material = PLANES.mats.burnt; });
     if (pl.m.prop) pl.m.prop.visible = false; if (pl.m.flame) pl.m.flame.visible = false;
+    // the metal folds where it hit, like a car's (harder hits fold deeper), and the rest gets bent about
+    if (s > 3) { const u = 1 / s; if (hit) planeCrumple(pl, hit.x, hit.y, hit.z, V.x * u, V.y * u, V.z * u, s); else planeCrumpleToward(pl, V.x * u, V.y * u, V.z * u, s); }
   }
-  pl.V.set(0, 0, 0); pl.ground = true; pl.roll = rand(-0.4, 0.4); pl.pitch = rand(-0.15, 0.1); pl.wreckT = GT;
+  pl.wreckT = GT; pl.ground = true;
+  if (!water && pl.y > Math.max(planeGround(pl), roofAt(pl.x, pl.z, pl.y + 1)) + 1.5) {   // came apart in the air (a tower, a missile): it falls, tumbling, with what speed it had left
+    if (hit) { V.x *= -0.12; V.z *= -0.12; } else { V.x *= 0.4; V.z *= 0.4; }
+    V.y = Math.min(V.y * 0.4, 2); pl.ground = false; pl.fall = true;
+    pl.spinR = rand(-1.6, 1.6); pl.spinP = rand(-0.7, 0.3); pl.spinY = rand(-0.5, 0.5);
+  } else {
+    V.set(0, 0, 0); pl.roll = rand(-0.4, 0.4); pl.pitch = rand(-0.15, 0.1);
+    if (!water) for (let k = 0; k < 4; k++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(25, 45));
+  }
   if (pilot) { if (godOn()) GOD.ejectPl = pl; else playerDown('wasted', water ? 'You ditched the plane in the water' : 'You crashed the plane'); }
 }
 // does any part of the plane touch a building, pole or tree?
@@ -405,7 +488,7 @@ function stepPlane(pl, dt) {
     if (h) {
       if (pl.ground && s < 16) { pl.x -= V.x * dt * 2; pl.z -= V.z * dt * 2; pl.gs = 0; V.set(0, 0, 0); damagePlane(pl, s * 2); SFX.thud(s, pl.x, pl.z); }
       else if (h.b.brk && !h.b.struct && !pl.ground && s > 18) { const o = h.b.brk; brkBreak(h.b, V.x / s, V.z / s, s * 0.6, pl === G.plane || pl.byPlayer); damagePlane(pl, o.tough * (o.tree ? 1.2 : 2.5)); V.multiplyScalar(o.tree ? 0.97 : 0.9); }
-      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false); return; }
+      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false, h); return; }
     }
   }
 }
@@ -428,10 +511,10 @@ function planeObstacles(pl) {
   const D = pl.def, fx = Math.sin(pl.yaw), fz = Math.cos(pl.yaw), s = pl.V.length();
   for (const [, o] of D.fus) {
     const cx = pl.x + fx * o, cz = pl.z + fz * o, r = D.fusR;
-    if (G.onFoot && HERO.p && !HERO.p.rag) { const p = HERO.p, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r + 0.35 && p.y < pl.y + 2.6) { const k = (r + 0.35 - d) / (d || 1); p.x += dx * k; p.z += dz * k; } }
+    if (G.onFoot && HERO.p && !HERO.p.rag) { const p = HERO.p, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r + 0.35 && p.y < pl.y + 2.6 && p.y + 1.8 > pl.y + 0.4) { const k = (r + 0.35 - d) / (d || 1); p.x += dx * k; p.z += dz * k; } }
     for (const v of VEH.list) {
       const dx = v.x - cx, dz = v.z - cz, d = Math.hypot(dx, dz), rr = r + v.halfW + 0.3;
-      if (d > rr || v.y > pl.y + 2.4) continue;
+      if (d > rr || v.y > pl.y + 2.4 || pl.y + 0.4 > v.y + (v.height || 1.5)) continue;   // only what's level with the fuselage: a plane flying over a car doesn't touch it
       const nx = dx / (d || 1), nz = dz / (d || 1), pen = rr - d; v.x += nx * pen; v.z += nz * pen;
       const rel = (v.vx - pl.V.x) * nx + (v.vz - pl.V.z) * nz;
       if (rel < 0) { v.vx -= nx * rel * 1.2; v.vz -= nz * rel * 1.2; if (-rel > 8) { damageVehicle(v, -rel * 3, pl.pilot ? 'hero' : null); damagePlane(pl, -rel * 1.5, v.kind === 'player' ? 'hero' : null); vehicleImpact(v, -rel, cx + nx * r, v.y + 0.6, cz + nz * r); } }
@@ -482,8 +565,14 @@ function updatePlanes(dt) {
     if (pl !== G.plane) { pl.in.thr = -1; pl.in.turn = 0; pl.in.pitch = 0; }
     pl.age += dt;
     if (pl.wreck) {
-      if (pl.sinkT != null) { pl.sinkT += dt; pl.y -= dt * 0.8; if (pl.sinkT > 6) pl.m.root.visible = false; }
-      else if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
+      if (pl.sinkT != null) { pl.sinkT += dt; pl.y -= dt * 0.8; if (pl.sinkT > 6) { pl.m.root.visible = false; pl.despawn = pl !== G.plane; } }
+      else if (pl.fall) planeWreckFall(pl, dt);
+      else if (pl.goneT != null) { pl.goneT += dt; pl.y -= dt * 0.9; if (pl.goneT > 3) pl.despawn = true; }   // sinks out of sight, then it's gone
+      else {
+        if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
+        const age = GT - pl.wreckT;   // a wreck burns out and is cleared away: at once when you're not looking, after a minute anyway
+        if (pl !== G.plane && age > 25 && (age > 60 || !planeSeen(pl))) { if (planeSeen(pl)) pl.goneT = 0; else pl.despawn = true; }
+      }
       pl.sync(); continue;
     }
     const parked = pl.ground && !pl.pilot && Math.abs(pl.gs) < 0.05 && pl.T < 0.01;
@@ -520,7 +609,7 @@ function updatePlanes(dt) {
       g.plane = null; g.m.visible = true; for (const b of g.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
     }
   }
-  for (const pl of [...PLANES.list]) if (pl.wreck && GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)) pl.remove();
+  for (const pl of [...PLANES.list]) if (pl.wreck && (pl.despawn || (GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)))) pl.remove();
 }
 // arms up holding the parachute lines
 function chutePose(p) {

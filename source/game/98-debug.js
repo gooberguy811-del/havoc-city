@@ -34,3 +34,4 @@ Object.assign(window.__havoc, { BATT, saving, qual, shadowsOn, frameCap, PACE, b
 Object.defineProperty(window.__havoc, 'sun', { get: () => sun, configurable: true });   // made in boot, after this runs
 Object.assign(window.__havoc, { Vehicle, bodyCircles, collideVehicles, collideStatic, vehiclePedHits, rayPed, planeRayHit, planeHitParts, applyShot, shotHitCar, shotHitPlane, PED_LIMBS });
 Object.assign(window.__havoc, { spawnPedAt, PLANE_DEFS });
+Object.assign(window.__havoc, { updatePlanes, planeObstacles, planeSeen, planeCrumple, planeCrumpleToward, planeWreckFall, surfAt });

@@ -1,7 +1,7 @@
 // =====================================================================
 //  GOD MODE: chosen on the main menu. You can't be hurt, wasted or busted, guns never run dry, and the God menu
 //  (F1, the GOD button, or the pause menu) spawns any car, bike, tank, plane, helicopter, gun, item or person,
-//  plus a bit of chaos. Its switches: whether your car and your plane take damage, and bombing mode, where any car
+//  plus a bit of chaos. Its switches: whether your car and your plane take damage, bottomless nitro and thruster air, and bombing mode, where any car
 //  you get into is down to 1 HP and goes up the moment it hits anything. When your ride blows up or your plane
 //  crashes, you're thrown clear without a scratch.
 // =====================================================================
@@ -211,6 +211,8 @@ function godTabs() {
 const GOD_SWITCHES = [
   ['godCarDmg', 'Car damage', 'Off: the car you drive can\'t be hurt'],
   ['godPlaneDmg', 'Plane damage', 'Off: the plane you fly can\'t crash'],
+  ['godNitro', 'Infinite nitro', 'Your car\'s nitro never runs out'],
+  ['godAir', 'Infinite air', 'The Roadster\'s and Volt RR\'s thrusters never run dry: fly as long as you like'],
   ['godBomb', 'Bombing mode', 'Any car you get in has 1 HP and blows up when it hits something'],
   ['godRide', 'Put me in it', 'Spawned cars and aircraft: you start in them (aircraft in the air)']
 ];

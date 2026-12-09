@@ -59,7 +59,8 @@ class Vehicle {
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
     // the nose must clear the ground ahead and the tail the ground behind (tan of the nose-up angle between lo and hi):
     // over a crest the car keeps the pitch it had, in a dip the body rides up, and it never sinks into a ramp
-    const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
+    const up = this.y > heightAt(this.x, this.z) + 0.3, gAt = up ? (x, z) => surfAt(x, z, this.y) : heightAt;   // up on a roof, a container or a crate: its top is the ground under the wheels
+    const hf = gAt(this.x + fx * hb, this.z + fz * hb), hr = gAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
     let pt, lift = 0;
     if (upright) pt = -Math.atan(clamp(lo <= hi ? clamp(Math.tan(-this.pitch), lo, hi) : (lo + hi) / 2, -4, 4));
     else if (this.tumble || this.flipped) pt = 0;
@@ -76,7 +77,7 @@ class Vehicle {
     let bk = 0;
     let blo = -1e9, bhi = 1e9;
     if (upright && !this.bike) {   // same rule side to side
-      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = heightAt(this.x - rx * tr, this.z - rz * tr), hR = heightAt(this.x + rx * tr, this.z + rz * tr);
+      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = gAt(this.x - rx * tr, this.z - rz * tr), hR = gAt(this.x + rx * tr, this.z + rz * tr);
       blo = (hl - this.y) / tr; bhi = (this.y - hR) / tr;
       let t; if (blo <= bhi) t = clamp(Math.tan(this.bank || 0), blo, bhi); else { t = (blo + bhi) / 2; lift = Math.max(lift, (blo - bhi) / 2 * tr); }
       bk = Math.atan(clamp(t, -4, 4));
@@ -85,7 +86,7 @@ class Vehicle {
     if (blo <= bhi && bhi < 1e8) this.bank = Math.atan(clamp(Math.tan(this.bank), Math.max(blo, -4), Math.min(bhi, 4)));
     if (W.slope && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
       const tp = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3)), tb = Math.tan(this.bank || 0), tr = this.bike ? 0.05 : (this.trk || 0.8), rx = -fz, rz = fx;
-      for (const a of [1, -1]) for (const b of [1, -1]) { const need = heightAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
+      for (const a of [1, -1]) for (const b of [1, -1]) { const need = gAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
     }
     this.lift = dt ? Math.max(lift, lerp(this.lift || 0, lift, damp(12, dt))) : lift;
     // the body turns about a point hc above the ground, which would drop it into a slope by hc (1 / cos - 1): put that back
@@ -131,6 +132,14 @@ function vehGround(v) {
   if (v.y < g + 0.3) return g;   // on the street: nothing to look for
   let h = g; W.boxGrid.query(v.x - 0.2, v.z - 0.2, v.x + 0.2, v.z + 0.2, _vgb);
   for (const b of _vgb) if (!b.gone && b.h > h && b.h <= v.y + 0.6 && v.x > b.x0 && v.x < b.x1 && v.z > b.z0 && v.z < b.z1) { h = b.h; _vRoofB = b; }
+  return h;
+}
+// the height of whatever is under one wheel of a car riding at height y: the ground, or a box top it could be standing on
+const _vsb = [];
+function surfAt(x, z, y) {
+  const g = heightAt(x, z); if (y < g + 0.3) return g;
+  let h = g; W.boxGrid.query(x - 0.05, z - 0.05, x + 0.05, z + 0.05, _vsb);
+  for (const b of _vsb) if (!b.gone && b.h > h && b.h <= y + 0.6 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) h = b.h;
   return h;
 }
 // a car coming down hard on a building goes through the roof (and the floors under it, while it's still falling fast enough)
@@ -215,8 +224,9 @@ function stepVehicle(v, dt) {
     if (v.x < B.x0 + m) { v.x = B.x0 + m; v.vx = Math.max(0, v.vx); } else if (v.x > B.x1 - m) { v.x = B.x1 - m; v.vx = Math.min(0, v.vx); }
     if (v.z < B.z0 + m) { v.z = B.z0 + m; v.vz = Math.max(0, v.vz); } else if (v.z > B.z1 - m) { v.z = B.z1 - m; v.vz = Math.min(0, v.vz); }
   }
-  if (v.boosting) v.nitro = Math.max(0, v.nitro - dt * 0.3); else v.nitro = Math.min(1, v.nitro + dt * 0.06);
-  if (TB && TB.thrusters) { if (v.jetOn) v.air = Math.max(0, v.air - dt * 0.2); else if (v.onGround) v.air = Math.min(1, v.air + dt * 0.14); }   // about 5 s of thrust; the compressor refills it on the ground
+  const gF = v === G.player && godOn();   // god mode: nitro and thruster air can be bottomless
+  if (gF && settings.godNitro !== 'off') v.nitro = 1; else if (v.boosting) v.nitro = Math.max(0, v.nitro - dt * 0.3); else v.nitro = Math.min(1, v.nitro + dt * 0.06);
+  if (TB && TB.thrusters) { if (gF && settings.godAir !== 'off') v.air = 1; else if (v.jetOn) v.air = Math.max(0, v.air - dt * 0.2); else if (v.onGround) v.air = Math.min(1, v.air + dt * 0.14); }   // about 5 s of thrust; the compressor refills it on the ground
   const gh = vehGround(v), roofB = _vRoofB;   // rooftops, containers and crates hold a car up too
   if (v.tumble) {
     v.y += v.vy * dt;
