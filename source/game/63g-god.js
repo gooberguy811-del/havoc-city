@@ -131,6 +131,7 @@ function godGun(i) {
 }
 function godPeople(n, kind) {
   const F = PF(); if (!F) return;
+  const here = godRoofHere(); if (here != null) return godRoofPeople(n, kind, here);   // up on a roof: they go on it, with you
   let made = 0;
   for (let k = 0; k < n * 3 && made < n; k++) {
     const a = rand(0, TAU), r = n > 1 ? rand(3, 10) : 0, c = godAhead(5), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
@@ -139,6 +140,47 @@ function godPeople(n, kind) {
     p.h = Math.atan2(F.x - x, F.z - z); made++;
   }
   feed(made ? `Spawned ${made === 1 ? 'a person' : made + ' people'}` : 'Nobody to spawn right now', made ? 'green' : 'red');
+}
+// ---------- people on rooftops ----------
+// the height of the roof you're standing on (on foot, well up off the ground)
+function godRoofHere() {
+  const p = HERO.p; if (!G.onFoot || !p || p.rag || p.y < heightAt(p.x, p.z) + 2 || !roofHere(p.x, p.z, p.y)) return null;
+  return p.y;
+}
+// the building you're looking at: the first one the middle of the screen runs into (close enough for people to stay about)
+const _grq = [], _grv = new THREE.Vector3();
+function godRoofLook() {
+  const o = camera.position, d = camera.getWorldDirection(_grv);
+  for (let t = 1.5; t < 175; t += 0.5) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    if (y < heightAt(x, z) - 0.1) return null;   // the ground came first
+    W.boxGrid.query(x - 0.1, z - 0.1, x + 0.1, z + 0.1, _grq);
+    for (const b of _grq) if (!b.gone && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y <= b.h + 0.3 && (b.y0 == null || y >= b.y0 - 0.3) && b.h > heightAt(x, z) + 2.5) {
+      const top = roofAt(x, z, 1e6);   // the top of the building there
+      return { y: top, x: x - d.x * 0.5, z: z - d.z * 0.5 };
+    }
+  }
+  return null;
+}
+// n people on top of a building: where you're looking on it, or around you on the roof you're on
+function godRoofPeople(n, kind, here) {
+  let cx, cz, y;
+  if (here != null) { const p = HERO.p; y = here; cx = p.x + Math.sin(p.h) * 2.5; cz = p.z + Math.cos(p.h) * 2.5; }
+  else { const L = godRoofLook(); if (!L) { feed('Look at a building (within about 170 m) to put people on its roof', 'red'); return; } y = L.y; cx = L.x; cz = L.z; }
+  const F = PF(), spots = [];
+  for (let k = 0; k < 400 && spots.length < n; k++) {   // open roof near there, back from the edge
+    const r = k < 8 ? rand(0, 1.5) : rand(0, 4 + k * 0.08), a = rand(0, TAU), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    if (!roofSafe(x, z, y, 0.8) || roofAt(x, z, 1e6) > y + 0.2) continue;
+    if (here != null && Math.hypot(x - HERO.p.x, z - HERO.p.z) < 0.9) continue;
+    if (spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 0.8)) continue;
+    spots.push([x, z]);
+  }
+  let made = 0;
+  for (const [x, z] of spots) {
+    const p = spawnPedAt(x, z, kind || 'civ'); if (!p) break;
+    p.y = y; p.roofY = y; p.tx = x; p.tz = z; p.rwT = GT + rand(0.5, 3); p.h = F ? Math.atan2(F.x - x, F.z - z) : rand(0, TAU); made++;
+  }
+  feed(made ? `${made === 1 ? 'Someone' : made + ' people'} up on the roof, ${Math.round(y - heightAt(cx, cz))} m up. Throw them off (G) and they splat` : 'No room up there', made ? 'green' : 'red');
 }
 function godCarRain() {
   const F = PF(); if (!F) return;
@@ -195,8 +237,10 @@ function godTabs() {
     { name: 'Cash', sub: '+$10,000', go: () => addCash(10000, 'god mode') }
   );
   T.people.items.push(
-    { name: 'A person', sub: 'Right in front of you', go: () => godPeople(1, 'civ') },
-    { name: 'A crowd', sub: '12 people', go: () => godPeople(12, 'civ') }
+    { name: 'A person', sub: 'Right in front of you (on the roof with you, if you\'re up on one)', go: () => godPeople(1, 'civ') },
+    { name: 'A crowd', sub: '12 people', go: () => godPeople(12, 'civ') },
+    { name: 'Someone on a rooftop', sub: 'On top of the building you\'re looking at', go: () => godRoofPeople(1, 'civ') },
+    { name: 'Rooftop crowd', sub: '8 people on top of the building you\'re looking at', go: () => godRoofPeople(8, 'civ') }
   );
   T.chaos.items.push(
     { name: 'Explosion', sub: '20 m ahead', go: () => { const s = godAhead(20); explode(s.x, heightAt(s.x, s.z) + 1, s.z, 2.2, 'hero'); } },

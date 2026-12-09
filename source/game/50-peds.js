@@ -18,7 +18,7 @@ const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#a86f4c', '#8a5536', '#5e3a24'];
 const SHIRT = ['#d94848', '#3b6fd9', '#f2f2f2', '#2b2b2b', '#3fa66a', '#f0c23b', '#8e5bd6', '#e5793b', '#4fc1d9', '#c74d8a', '#6b7a8f', '#b9a27a', '#1f4f8a', '#a8323a'];
 const PANTS = ['#2a3550', '#1f1f22', '#5a4632', '#7a7f88', '#3d4a3a', '#c9b99a', '#334a6e'];
 const HAIR = ['#1b1410', '#3a2414', '#6b4423', '#c9a25a', '#8c8c8c', '#2b1d14', '#a0522d'];
-const RSTEP = 1 / 60, RGRAV = 15;
+const RSTEP = 1 / 60, RGRAV = 15, PED_FALL_KILL = 19;   // m/s down on landing that a person doesn't get up from (a splat is SPLAT_V, 55s-splat.js)
 
 // rounded body parts: capsule limbs, a tapered torso, an oval head with a face, a hair cap
 function capsuleGeo(rBot, rTop, h, seg) {   // along y, centred; rBot at -y, rTop at +y
@@ -86,7 +86,7 @@ function pedColors(p, look) {   // (dressing someone up in colours puts them in 
 }
 const LOOKS = { accountant: { hair: '#8c8c8c', shirt: '#4a4f5a', pants: '#2a2d33' }, clerk: { shirt: '#2f7d5b', pants: '#25272d' }, cop: { hair: '#0d0e12', shirt: '#1d2c4d', pants: '#141a2a' }, partner: { hair: '#1b1410', shirt: '#151518', pants: '#151518' } };
 function initPed(p, x, z, kind) {
-  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
+  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, roofY: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
   const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); pskDress(p, kind); }   // a real person
@@ -228,8 +228,52 @@ function pedMove(p, desH, sp, dt, run) {
   p.running = !!run;
   p.phase += p.sp * dt * TAU / (run ? 2.4 : 1.4);
   const hit = pedPushOut(p);
-  p.y = lerp(p.y, heightAt(p.x, p.z), damp(15, dt));
+  const g0 = heightAt(p.x, p.z); let gy = g0;
+  if (p.y > g0 + 0.5 && !p.indoor) {   // up on a roof: stand on it, and off the edge is a long way down
+    gy = Math.max(g0, roofAt(p.x, p.z, p.y));
+    if (p.y > gy + 1.5) { pedFallOff(p); return hit; }
+  }
+  p.y = lerp(p.y, gy, damp(15, dt));
   return hit;
+}
+// roofs: open roof at height y here (the top of a building, at that height, with nothing on it in the way)?
+// Buildings can be one box or (the real Perth ones) many strips side by side, so a roof is a height, not a box.
+const roofHere = (x, z, y) => Math.abs(roofAt(x, z, y) - y) < 0.15 && !pointBlocked(x, z, y);
+// ... with at least m metres of it all round: well back from the edge
+function roofSafe(x, z, y, m) { return roofHere(x, z, y) && roofHere(x + m, z, y) && roofHere(x - m, z, y) && roofHere(x, z + m, y) && roofHere(x, z - m, y); }
+// ... and the whole way there
+function roofPath(x0, z0, x1, z1, y, m) { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0)); for (let i = 1; i <= n; i++) if (!roofSafe(lerp(x0, x1, i / n), lerp(z0, z1, i / n), y, m)) return false; return true; }
+// walked (or ran, or was pushed) off the edge of a roof: they go over, limp, and fall like anyone else would
+function pedFallOff(p) {
+  const sp = Math.max(1.4, Math.abs(p.sp));
+  p.roofY = null; toRagdoll(p, Math.sin(p.h) * sp, Math.cos(p.h) * sp, 0, null);
+  if (!p.cop) SFX.scream(p.x, p.z);
+}
+// someone up on a roof: they wander about up there, keeping back from the edge; frightened, they run (not off it)
+function pedRoofAI(p, dt) {
+  const y = p.roofY;
+  if (Math.abs(p.y - y) > 0.5 || !roofHere(p.x, p.z, y)) { p.roofY = null; return false; }   // the roof went, or they're not on it any more
+  let desH = p.h, sp = 0;
+  if (p.state === 'flee') {
+    p.fleeT -= dt;
+    const h0 = Math.atan2(p.fx, p.fz);
+    for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {   // away from the trouble, but not over the edge
+      const h = h0 + da; if (!roofSafe(p.x + Math.sin(h) * 1.2, p.z + Math.cos(h) * 1.2, y, 0.7)) continue;
+      desH = h; sp = p.run * 0.8; if (da) { p.fx = Math.sin(h); p.fz = Math.cos(h); } break;
+    }
+    if (p.fleeT <= 0) { p.state = 'walk'; p.tx = p.x; p.tz = p.z; p.rwT = GT + rand(1, 3); }
+  } else {
+    p.state = 'walk';
+    const dx = p.tx - p.x, dz = p.tz - p.z;
+    if (p.rwT > GT) sp = 0;   // standing about, taking in the view
+    else if (Math.hypot(dx, dz) < 0.4) {
+      p.rwT = GT + rand(0.5, 4);
+      for (let k = 0; k < 8; k++) { const a = rand(0, TAU), r = rand(2, 7), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (roofPath(p.x, p.z, x, z, y, 1)) { p.tx = x; p.tz = z; break; } }
+    } else if (!roofSafe(p.x + Math.sin(Math.atan2(dx, dz)) * 0.6, p.z + Math.cos(Math.atan2(dx, dz)) * 0.6, y, 0.7)) { p.tx = p.x; p.tz = p.z; }   // that way's the edge after all
+    else { desH = Math.atan2(dx, dz); sp = p.walk; }
+  }
+  pedMove(p, desH, sp, dt, p.state === 'flee');
+  return true;
 }
 function pedAI(p, dt) {
   if (p.remote) return;
@@ -241,6 +285,7 @@ function pedAI(p, dt) {
   if (p.customer) { customerAI(p, dt); return; }
   if (p.beach && beachAI(p, dt)) return;   // sunbaking, swimming, strolling on the sand (66b-beach.js)
   if (p.cop && copAI(p, dt)) return;
+  if (p.roofY != null && !p.mission && pedRoofAI(p, dt)) return;   // up on a roof
   let desH = p.h, sp = 0;
   if (p.state === 'idle') sp = 0;
   else if (p.state === 'goto') { const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz); if (d > 0.5) { desH = Math.atan2(dx, dz); sp = 3.4; } }
@@ -368,6 +413,7 @@ function ragTick(p, R) {
     }
   }
   if (landY !== null && vyHit < -SPLAT_V && !R.splat) { splatLand(p, landY, -vyHit); if (!p.rag) return; }
+  else if (landY !== null && vyHit < -PED_FALL_KILL && !p.dead && !p.isHero && !p.remote) killPed(p, false);   // a long fall (about 12 m): they don't get up
   // cars pushing the body
   for (const v of VEH.list) {
     const dx0 = cx - v.x, dz0 = cz - v.z; if (dx0 * dx0 + dz0 * dz0 > 36) continue;
@@ -515,6 +561,7 @@ function updatePeds(dt) {
       }
       if (!p.dead && R.still > (p.isHero ? 40 : 80) && !(p.koT > GT)) { // get back up (not while knocked out cold)
         p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
+        p.roofY = !p.isHero && p.y > heightAt(p.x, p.z) + 1.5 ? p.y : null; p.tx = p.x; p.tz = p.z;
         if (!p.isHero) panic(p, P.x, P.z, 5);
         if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
       } else { p.x = Pp[24]; p.z = Pp[26]; }
