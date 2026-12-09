@@ -83,7 +83,8 @@ function meleeHurt(q, dmg, fx, fz, kd, kind, push) {
 function meleeReact(q) {
   if (q.cop) return;   // the heat brings the police down on you (copAI)
   if (q.tough == null) q.tough = Math.random() < (q.scale > 1.02 ? 0.55 : 0.3);
-  if (q.tough && q.hp > 12) { if (!q.fight) { q.fight = { t: GT, cd: 0.7, sw: null }; q.state = 'fight'; } }
+  const free = !q.clerk && !q.customer && !q.mission && !q.indoor && !q.beach && !q.thief;   // shop staff, customers, beachgoers and the like stay put
+  if (q.tough && q.hp > 12 && free) { if (!q.fight) { q.fight = { t: GT, cd: 0.7, sw: null }; q.state = 'fight'; } }
   else { q.fight = null; panic(q, HERO.p.x, HERO.p.z, rand(5, 8)); }
 }
 // ---------- grabbing ----------
