@@ -64,9 +64,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (const body of ['bike', 'outlaw', 'mudslinger', 'zippy']) {
       let v0 = null; for (let k = 0; k < 40 && !v0; k++) v0 = H.spawnAI('traffic', 10, 45 + (k > 30 ? 20 : 0), false); if (!v0) { console.log('  no road for a bike'); continue; }
       const ai = v0.ai, x = v0.x, z = v0.z, h = v0.h; v0.remove();
-      const v = new H.Vehicle(Object.assign(H.randomTrafficCfg(), { body }), 'traffic'); v.place(x, z, h, 7); v.ai = ai; H.VEH.list.push(v); out.push(H.VEH.list.length - 1);
+      const v = new H.Vehicle(Object.assign(H.randomTrafficCfg(), { body }), 'traffic'); v.place(x, z, h, 7); v.ai = ai; H.VEH.list.push(v); out.push(v);
     }
-    window.__bikes = H.VEH.list.filter(v => v.bike && v.ai); return out.length;
+    window.__bikes = out; return out.length;   // only the four spawned here, not passing traffic bikes that can drive out of range
   });
   ok(B === 4, 'four AI motorbikes on the road');
   ok(await until(() => window.__bikes.every(v => v.rp && v.rp.model >= 0 && !v.model.rider.visible), 40000), 'each has a real rider; the old blocky rider is hidden');

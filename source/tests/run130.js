@@ -64,7 +64,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- the God menu ----
   await page.keyboard.press('F1'); await sleep(600);
   const gm = await page.evaluate(() => { const H = window.__havoc; return { open: H.GOD.open, vis: !document.querySelector('#god').hidden, paused: H.APP.paused, pause: !document.querySelector('#pause').hidden, tabs: [...document.querySelectorAll('#godTabs button')].map(b => b.textContent), items: document.querySelectorAll('#godGrid .godItem').length, sws: document.querySelectorAll('#godToggles .godSw').length }; });
-  ok(gm.open && gm.vis && gm.paused && !gm.pause && gm.tabs.length === 6 && gm.items >= 14 && gm.sws === 4, `F1 opens the God menu, game paused (${gm.tabs.join(', ')}; ${gm.items} cars, ${gm.sws} switches)`);
+  ok(gm.open && gm.vis && gm.paused && !gm.pause && gm.tabs.length === 6 && gm.items >= 14 && gm.sws === 6, `F1 opens the God menu, game paused (${gm.tabs.join(', ')}; ${gm.items} cars, ${gm.sws} switches)`);
   await page.screenshot({ path: `${SP}/shots/${TAG}-menu.png` });
   const counts = {};
   for (const t of ['air', 'guns', 'items', 'people', 'chaos']) { await page.click(`#godTabs button[data-tab="${t}"]`); await sleep(150); counts[t] = await page.evaluate(() => document.querySelectorAll('#godGrid .godItem').length); }
