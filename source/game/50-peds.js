@@ -233,6 +233,9 @@ function pedMove(p, desH, sp, dt, run) {
 }
 function pedAI(p, dt) {
   if (p.remote) return;
+  if (p.held) { meleeHeldAI(p, dt); return; }   // in your grip (55m-melee.js)
+  if (p.stagT > GT && !p.cop) { p.sp = 0; return; }   // reeling from a punch
+  if (p.fight && meleeFightAI(p, dt)) return;   // squaring up to you
   if (p.indoor) { indoorAI(p, dt); return; }   // someone inside a broken-open building (61p-indoor.js)
   if (p.clerk) { clerkAI(p, dt); return; }
   if (p.customer) { customerAI(p, dt); return; }
@@ -509,7 +512,7 @@ function updatePeds(dt) {
         if (md > 1.1) { if (Pp[25] < heightAt(Pp[24], Pp[26]) + 0.35 && settings.gore === 'high') DECALS.splat(Pp[24], Pp[26], rand(0.35, 0.6), 0); R.lx = Pp[24]; R.lz = Pp[26]; }
         if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4)); }
       }
-      if (!p.dead && R.still > (p.isHero ? 40 : 80)) { // get back up
+      if (!p.dead && R.still > (p.isHero ? 40 : 80) && !(p.koT > GT)) { // get back up (not while knocked out cold)
         p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
         if (!p.isHero) panic(p, P.x, P.z, 5);
         if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
@@ -519,7 +522,7 @@ function updatePeds(dt) {
     if (!p.active) continue;
     const far = !p.isHero && (p.x - cx) ** 2 + (p.z - cz) ** 2 > draw * draw;
     if (far) { hidePed(p); continue; }
-    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); p.posT = GT; if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
+    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.held || p.fight || p.stagT > GT || (p.cop && GT - (p.mlSwing || -9) < 0.42 && !(p.aimT > GT))) meleePedPose(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); p.posT = GT; if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
   }
   if (G.onFoot) updateFocus();
   // slots are handed out lowest-first, so only draw (and upload) up to the highest one in use, not all of PED.MAX

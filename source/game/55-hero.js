@@ -73,6 +73,7 @@ function deployChute() {
 }
 function toggleVehicle() {
   if (G.down || APP.paused) return;
+  if (G.onFoot && MELEE.held) { meleeRelease(false); return; }   // F / E while holding someone: let go
   if (G.onFoot && canDeploy()) { deployChute(); return; }
   if (G.onFoot && APP.touch && carrotTarget()) { useCarrot(); return; }
   if (G.onFoot) {
@@ -185,9 +186,9 @@ function heroUpdate(dt) {
   const p = HERO.p; if (!p || !p.active) return;
   if (HERO.in.jump && !HERO.chuteHeld && canDeploy()) deployChute();
   HERO.chuteHeld = HERO.in.jump;
-  if (webUpdate(p, dt)) { HERO.punchT -= dt; HERO.hurtT -= dt; updateFocus(); return; }
+  if (webUpdate(p, dt)) { HERO.punchT -= dt; HERO.hurtT -= dt; if (MELEE.held) meleeRelease(false); updateFocus(); return; }
   HERO.punchT -= dt; HERO.hurtT -= dt;
-  const I = HERO.in; let fwd = I.fwd, sprint = I.sprint, rbxMag = 0; HERO.rbx = false;
+  const I = HERO.in; let fwd = I.fwd, sprint = I.sprint && !MELEE.held, rbxMag = 0; HERO.rbx = false;   // dragging someone: no running
   if (HERO.enter) {
     const E = HERO.enter, v = E.v; E.t += dt;
     if (!VEH.list.includes(v) || v.wrecked || (v.flipped && !v.bike)) HERO.enter = null;
@@ -213,10 +214,11 @@ function heroUpdate(dt) {
   if (swim) HERO.chute = null;
   const target = HERO.chute ? (HERO.chute.free ? (fwd > 0 ? 14 : 4) : fwd > 0 ? 8 : fwd < 0 ? 2.5 : 5) : swim ? (fwd > 0 ? (sprint ? 2.8 : 1.8) : fwd < 0 ? -1 : 0) : fwd > 0 ? (sprint ? 6.4 : 2.6) * (HERO.rushT > GT ? 1.4 : 1) : fwd < 0 ? -1.8 : 0;
   p.sp = lerp(p.sp, HERO.rbx ? target * Math.max(0.35, rbxMag) : target, damp(swim ? 4 : 9, dt));
+  if (MELEE.held) p.sp = clamp(p.sp, -1.2, 1.7); else if (MELEE.act && MELEE.act !== 'fly') p.sp *= Math.exp(-4 * dt);   // you slow up to throw a punch
   const mvH = HERO.rbx && HERO.mvYaw !== undefined ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;
   const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
-  if (I.jump && !swim && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
+  if (I.jump && !swim && !MELEE.held && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
   const C2 = HERO.chute;
   if (C2 && C2.free) HERO.vy = Math.max(HERO.vy - 16 * dt, fwd > 0 ? -44 : -36);
   else if (C2) {   // canopy opens with a jolt, then a steady glide: W dives a little faster, S flares
@@ -248,14 +250,15 @@ function heroUpdate(dt) {
   p.state = Math.abs(p.sp) > 4 ? 'flee' : 'walk';
   const back = HERO.rbx && HERO.mvYaw !== undefined && Math.cos(wrapA(HERO.mvYaw - p.h)) < -0.3 ? -1 : 1;   // strafing backwards in shift-lock: legs run in reverse
   if (!HERO.chute) p.phase += back * p.sp * dt * TAU / (p.state === 'flee' ? 2.4 : 1.4);
-  if (I.punch && HERO.punchT <= 0) heroPunch();
+  meleeUpdate(dt);   // fists, grabs, throws, chokes (55m-melee.js)
   updateFocus();
 }
 function heroPoseFix(p) {
   if (HERO.chute) { chutePose(p); return; }
   if (HERO.fly) { webPose(p); return; }
   if (ARMS.cur && gunsOn() && (ARMS.trigger || ARMS.mouse.down || SHOP.holdup || GT - ARMS.lastShot < 1.6)) { const w = WEAPONS[ARMS.cur]; aimPose(p.pts, ARMS.aimYaw, w.two, w.rocket); return; }
-  if (HERO.punchT <= 0.08) return;
+  if (meleeHeroPose(p)) return;
+  if (HERO.punchT <= 0.08) return;   // a quick jab for opening crates and the like
   const e = Math.sin(clamp((0.45 - HERO.punchT) / 0.37, 0, 1) * Math.PI), P = p.pts, fx = Math.sin(p.h), fz = Math.cos(p.h);
   const sx = P[9], sy = P[10], sz = P[11];
   P[21] = sx + fx * (0.22 + 0.4 * e); P[22] = sy - 0.05 + 0.04 * e; P[23] = sz + fz * (0.22 + 0.4 * e);
@@ -275,7 +278,7 @@ function copAI(p, dt) {
     if (p.shootT <= 0) { p.shootT = rand(0.6, 1.25); const Q = p.pts; copShoot(Q[21] + Math.sin(face) * 0.3, Q[22], Q[23] + Math.cos(face) * 0.3, true); }
   } else if (G.onFoot) {
     sp = d > 1.25 ? p.run : 0;
-    if (d < 1.6 && HERO.p && !HERO.p.rag && Math.abs(HERO.p.y - p.y) < 1.8) { p.copT = (p.copT || 0) - dt; if (p.copT <= 0) { p.copT = 1.1; heroDamage(7, 'fists'); SFX.punch(); HERO.p.sp *= 0.3; } }
+    if (d < 1.6 && HERO.p && !HERO.p.rag && Math.abs(HERO.p.y - p.y) < 1.8) { p.copT = (p.copT || 0) - dt; if (p.copT <= 0) { p.copT = 1.1; p.mlSwing = GT; heroDamage(7, 'fists'); SFX.punch(); HERO.p.sp *= 0.3; } }
   } else if (d < 9 && T.speed < 2) sp = p.run * 0.6;
   pedMove(p, face, sp, dt, sp > 3);
   return true;

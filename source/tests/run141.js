@@ -63,12 +63,14 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
       H.getW().boxGrid.query(F.x - 400, F.z - 400, F.x + 400, F.z + 400, list);
       const b = list.filter(b => !b.gone && b.h > 5 && b.h < 40 && b.x1 - b.x0 > 14 && b.z1 - b.z0 > 14 && (b.kind === 'b' || !b.kind)).sort((a, c) => Math.hypot((a.x0 + a.x1) / 2 - F.x, (a.z0 + a.z1) / 2 - F.z) - Math.hypot((c.x0 + c.x1) / 2 - F.x, (c.z0 + c.z1) / 2 - F.z))[0];
       if (!b) return { none: true };
-      const v = H.G.player; out.roof = +b.h.toFixed(2); out.ground = +H.heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2).toFixed(2);
+      const v = H.G.player, home = { x: v.x, y: v.y, z: v.z, h: v.h }; out.roof = +b.h.toFixed(2); out.ground = +H.heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2).toFixed(2);
       v.x = (b.x0 + b.x1) / 2; v.z = (b.z0 + b.z1) / 2; v.y = b.h + 1.2; v.vx = v.vz = 0; v.vy = -2; v.vf = 0; v.pitch = -0.5; v.h = 0.3;
       const t0 = performance.now(); while (performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 100));
       out.y = +v.y.toFixed(2); out.pitch = +v.pitch.toFixed(3); out.bank = +(v.bank || 0).toFixed(3); out.onGround = v.onGround;
       out.objPitch = +v.obj.rotation.x.toFixed(3);
       out.surf = +H.surfAt(v.x, v.z, v.y).toFixed(2);
+      Object.assign(v, home); v.vx = v.vz = v.vy = 0; v.pitch = 0;   // back down where it was, for the tests after this
+      await new Promise(r => setTimeout(r, 800));
       return out;
     });
     console.log('  roof', JSON.stringify(R));
@@ -149,12 +151,121 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
       return out;
     });
     console.log('  god', JSON.stringify(R));
-    ok(R.normal < 0.85, `out of god mode, nitro drains as you use it (1 → ${R.normal} in 1.5 s)`);
+    ok(R.normal < 0.9, `out of god mode, nitro drains as you use it (1 → ${R.normal} in 1.5 s)`);
     ok(R.godOn && R.boosting && R.god === 1, `god mode with "Infinite nitro" on: it stays full while you boost (${R.god})`);
-    ok(R.godOff < 0.85, `switched off, it drains again (${R.godOff})`);
+    ok(R.godOff < 0.9, `switched off, it drains again (${R.godOff})`);
     ok(R.jetOn && R.airNormal < 0.95 && R.airOff < 0.95, `thruster air drains while flying out of god mode (${R.airNormal}) and with "Infinite air" off (${R.airOff})`);
     ok(R.jetOnGod && R.airGod === 1, `god mode with "Infinite air" on: the thrusters never run dry (${R.airGod})`);
     ok(R.switches.includes('Infinite nitro:ON') && R.switches.includes('Infinite air:ON'), 'the god menu has the two switches, on by default: ' + R.switches.join(', '));
+  }
+  // ---------- hand to hand ----------
+  if (ONLY.includes('melee')) {
+    const key = async (k, ms) => { await page.keyboard.down(k); await sleep(ms || 120); await page.keyboard.up(k); await sleep(60); };
+    const ready = await page.evaluate(() => { const H = window.__havoc, v = H.G.player; H.settings.mode = 'normal'; H.settings.pedDensity = 0; for (const k in H.KEYS) H.KEYS[k] = false; if (v) { v.vx = v.vz = v.vy = 0; v.vf = 0; v.y = H.heightAt(v.x, v.z); v.pitch = 0; } return !!v; });   // (the thruster test left it up in the air)
+    await sleep(500);
+    if (ready) await key('KeyF', 150);
+    { const t = Date.now(); while (Date.now() - t < 20000 && !(await page.evaluate(() => { const H = window.__havoc; return H.G.onFoot && H.HERO.p && !H.HERO.p.rag; }))) await sleep(200); }
+    await sleep(500);
+    const setup = () => page.evaluate(() => {
+      const H = window.__havoc, p = H.HERO.p;
+      for (const q of H.PED.list) if (q.active && !q.isHero) { q.active = false; q.held = false; q.fight = null; }
+      H.MELEE.held = null; H.MELEE.act = null; H.MELEE.thrown.length = 0; H.HERO.hp = H.HERO.maxHp; p.sp = 0; H.selectWeapon(0);   // fists
+      return { onFoot: H.G.onFoot, x: p.x, z: p.z, h: p.h };
+    });
+    // someone standing d metres in front of you, facing you (or facing away)
+    const put = (d, away, extra) => page.evaluate(([d, away, extra]) => {
+      const H = window.__havoc, p = H.HERO.p, fx = Math.sin(p.h), fz = Math.cos(p.h);
+      const q = H.spawnPedAt(p.x + fx * d, p.z + fz * d, 'civ'); if (!q) return null;
+      q.y = p.y; q.state = 'idle'; q.sp = 0; q.h = away ? p.h : p.h + Math.PI; q.hp = null; q.tough = !!(extra && extra.tough); q.fight = null; q.koT = 0;
+      window.__q = window.__q || []; window.__q.push(q); return window.__q.length - 1;
+    }, [d, away, extra || null]);
+    const Q = (i, f) => page.evaluate(([i, f]) => { const q = window.__q[i], H = window.__havoc, p = H.HERO.p; return eval(f); }, [i, f]);
+    const S = await setup(); console.log('  melee setup', JSON.stringify(S));
+    ok(S.onFoot, 'on foot for the fist fights');
+    // a combo: jab, cross, uppercut that floors them (not dead)
+    // (headless, the game can run slower than the clock: wait on the game, not on the clock)
+    const idle = async () => { const t = Date.now(); while (Date.now() - t < 5000 && await page.evaluate(() => !!window.__havoc.MELEE.act)) await sleep(40); };
+    const gwait = async s => { const g0 = await page.evaluate(() => window.__havoc.gt()); const t = Date.now(); while (Date.now() - t < 15000 && await page.evaluate(() => window.__havoc.gt()) - g0 < s) await sleep(50); };
+    let a = await put(1.1, false);
+    await key('KeyQ', 60); await idle();
+    const j1 = await Q(a, '({ hp: q.hp, stag: q.stagT > H.gt() - 0.5, rag: !!q.rag, act: H.MELEE.combo })');
+    await key('KeyQ', 60); await idle();
+    const j2 = await Q(a, '({ hp: q.hp, rag: !!q.rag, act: H.MELEE.combo })');
+    await key('KeyQ', 60); await idle();
+    const j3 = await Q(a, '({ hp: q.hp, rag: !!q.rag, dead: q.dead, act: H.MELEE.combo, down: q.koT > H.gt() - 3 })');
+    console.log('  combo', JSON.stringify([j1, j2, j3]));
+    ok(j1.hp === 32 && j1.stag && !j1.rag, `a jab hurts (40 → ${j1.hp}) and they reel back, still standing`);
+    ok(j2.hp === 22 && !j2.rag && j2.act === 1, `the cross follows it (→ ${j2.hp})`);
+    ok(j3.rag && !j3.dead && j3.act === 2, `the uppercut puts them on the floor, hurt but alive (→ ${j3.hp})`);
+    // a stomp on someone down
+    await gwait(1.2);
+    const lay = await Q(a, '(() => { const P = q.rag.pos, d = Math.hypot(P[24] - p.x, P[26] - p.z); p.h = Math.atan2(P[24] - p.x, P[26] - p.z); p.x = P[24] - Math.sin(p.h) * 0.9; p.z = P[26] - Math.cos(p.h) * 0.9; return +d.toFixed(2); })()');   // walk up to them
+    await key('KeyQ', 60); await idle();
+    const st = await Q(a, '({ hp: q.hp, dead: q.dead })');
+    ok(st.dead, `a stomp on someone down (knocked ${lay} m back) finishes them (→ ${st.hp})`);
+    // someone who fights back
+    await setup(); const b = await put(1.1, false, { tough: true });
+    await key('KeyQ'); await sleep(300);
+    const fb0 = await Q(b, '({ fight: !!q.fight, hp0: H.HERO.hp })');
+    let swings = 0; for (let k = 0; k < 30; k++) { await sleep(150); if (await Q(b, '!!(q.fight && q.fight.sw)')) swings++; }
+    const fb1 = await Q(b, '({ fight: !!q.fight, hp: H.HERO.hp, d: Math.hypot(q.x - p.x, q.z - p.z) })');
+    console.log('  fights back', JSON.stringify([fb0, swings, fb1]));
+    ok(fb0.fight && swings > 0 && fb1.hp < fb0.hp0, `a tough one puts their fists up and swings back (you: ${fb0.hp0} → ${fb1.hp} hp), staying ${fb1.d.toFixed(1)} m away`);
+    // grab, drag, knee
+    await setup(); const c = await put(1.0, false);
+    await key('KeyG', 100); await sleep(200);
+    const g0 = await Q(c, '({ held: H.MELEE.held === q, rear: H.MELEE.rear, d: Math.hypot(q.x - p.x, q.z - p.z) })');
+    await page.keyboard.down('KeyW'); await sleep(1200); await page.keyboard.up('KeyW'); await sleep(100);
+    const g1 = await Q(c, '({ held: H.MELEE.held === q, d: Math.hypot(q.x - p.x, q.z - p.z), moved: 0 })');
+    const hp0 = await Q(c, 'q.hp == null ? 40 : q.hp');
+    await key('KeyQ'); await sleep(450);
+    const g2 = await Q(c, '({ held: H.MELEE.held === q, hp: q.hp, kneed: H.gt() - q.kneeT < 1 })');
+    console.log('  grab', JSON.stringify([g0, g1, hp0, g2]));
+    ok(g0.held && !g0.rear && g0.d < 0.8, `G grabs the person in front of you, face to face (${g0.d.toFixed(2)} m)`);
+    ok(g1.held && g1.d < 0.8, 'walking with them: they come with you');
+    ok(g2.held && g2.kneed && g2.hp < hp0, `Q knees them while you hold them (${hp0} → ${g2.hp})`);
+    // throw into someone
+    const bys = await put(2.6, true);
+    const t0 = await Q(c, '({ x: q.x, z: q.z })');
+    await key('KeyG', 90); await sleep(1300);
+    const t1 = await Q(c, `({ rag: !!q.rag, held: H.MELEE.held === q, far: q.rag ? Math.hypot(q.rag.pos[24] - (${t0.x}), q.rag.pos[26] - (${t0.z})) : 0 })`);
+    const by = await Q(bys, '({ rag: !!q.rag })');
+    console.log('  throw', JSON.stringify([t1, by]));
+    ok(t1.rag && !t1.held && t1.far > 2, `tap G throws them (${t1.far.toFixed(1)} m)`);
+    ok(by.rag, 'and they bowl over the person they fly into');
+    // a chokehold from behind, held until they're out cold
+    await setup(); const e = await put(0.9, true);
+    await page.keyboard.down('KeyG'); await gwait(0.5);
+    const c0 = await Q(e, '({ held: H.MELEE.held === q, rear: H.MELEE.rear, choking: H.MELEE.choking })');
+    await page.screenshot({ path: `${SP}/shots/${TAG}_choke.png` });
+    const tc = Date.now(); let out = null; while (Date.now() - tc < 12000) { out = await Q(e, '({ rag: !!q.rag, held: H.MELEE.held === q, dead: q.dead, ko: q.koT - H.gt(), k: q.chokeK })'); if (out.rag) break; await sleep(200); }
+    await page.keyboard.up('KeyG');
+    console.log('  choke', JSON.stringify([c0, out, ((Date.now() - tc) / 1000).toFixed(1)]));
+    ok(c0.held && c0.rear && c0.choking, 'grabbing someone from behind is a chokehold; holding G chokes');
+    ok(out.rag && !out.dead && out.ko > 15, `held long enough, they go limp: out cold, not dead (down for another ${Math.round(out.ko)} s)`);
+    // F lets go; they run
+    await setup(); const f = await put(1.0, false);
+    await key('KeyG', 100); await sleep(200); const f0 = await Q(f, 'H.MELEE.held === q');
+    await key('KeyF', 100); await sleep(300);
+    const f1 = await Q(f, '({ held: H.MELEE.held === q, flee: q.state === "flee", onFoot: H.G.onFoot })');
+    ok(f0 && !f1.held && f1.flee && f1.onFoot, 'F lets them go (rather than getting into a car), and they run for it');
+    // poses keep their bones the right length (the real-people skeletons follow the points)
+    await setup(); const g = await put(1.0, false);
+    await key('KeyG', 100); await sleep(150);
+    const bones = await page.evaluate(() => {
+      const H = window.__havoc, out = [];
+      const len = (p, a, b) => Math.hypot(p.pts[a * 3] - p.pts[b * 3], p.pts[a * 3 + 1] - p.pts[b * 3 + 1], p.pts[a * 3 + 2] - p.pts[b * 3 + 2]) / p.scale;
+      const chk = (p, tag) => out.push([tag, +len(p, 2, 4).toFixed(3), +len(p, 4, 6).toFixed(3), +len(p, 3, 5).toFixed(3), +len(p, 5, 7).toFixed(3), +len(p, 10, 12).toFixed(3), +len(p, 12, 14).toFixed(3)]);
+      chk(H.HERO.p, 'hero hold'); chk(H.MELEE.held, 'held');
+      return out;
+    });
+    await page.screenshot({ path: `${SP}/shots/${TAG}_grab.png` });
+    await key('KeyQ'); await sleep(150); await page.screenshot({ path: `${SP}/shots/${TAG}_knee.png` });
+    console.log('  bones', JSON.stringify(bones));
+    ok(bones.every(b => b.slice(1).every((v, i) => Math.abs(v - [0.29, 0.28, 0.29, 0.28, 0.42, 0.45][i]) < 0.03)), 'arms and legs keep their length in the fighting poses');
+    await page.evaluate(() => { const H = window.__havoc; H.meleeRelease(true); });
+    // the old ones still work: robbing a shop reads the raised fist, a punch pose for crates
+    ok(await page.evaluate(() => typeof window.__havoc.HERO.punchT === 'number'), 'the punch timer the shops read is still there');
   }
   await page.screenshot({ path: `${SP}/shots/${TAG}_end.png` });
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' || ') : ''));

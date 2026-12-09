@@ -439,7 +439,7 @@ function updateHUD(dt) {
   hudT('n2oLabel', PL ? 'Throttle' : 'Nitro');
   { // the Roadster's thruster pack runs on its own compressed-air tank, so it gets its own gauge
     const thr = !PL && !foot && !!P && !!(BODIES[P.cfg.body] || {}).thrusters;
-    hudH('airLabel', !thr); hudH('airRow', !thr); if (APP.touch) hudH('jetBtn', !thr);
+    hudH('airLabel', !thr); hudH('airRow', !thr); if (APP.touch) { const gb = foot && G.onFoot && !G.down; hudH('jetBtn', !thr && !gb); hudT('jetBtn', gb ? 'GRAB' : 'JET'); }
     if (thr) { hudS('airFill', 'width', (P.air * 100).toFixed(1) + '%'); const r = el('airRow'), lo = P.air < 0.2, on = !!P.jetOn; if (HUD.airLo !== lo) { HUD.airLo = lo; r.classList.toggle('low', lo); } if (HUD.airOn !== on) { HUD.airOn = on; r.classList.toggle('on', on); } }
   }
   if (HUD.altOn !== !!PL) { HUD.altOn = !!PL; hudH('altrow', !PL); $('#ui').classList.toggle('flying', !!PL); }
@@ -476,6 +476,7 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (MELEE.held && G.onFoot && !G.down) pr = meleePrompt();
   if (G.onFoot && !G.down && FOOD.near && !SHOP.inside) pr = MENU.st === FOOD.near.st ? (APP.touch ? 'Tap CAR to close the menu' : `${key('F')}Close the menu · ${key('1')}–${key(String(FOOD_KINDS[FOOD.near.k].menu.length))} order`) : (APP.touch ? `Tap CAR to order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}` : `${key('F')}Order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}`);
   if (G.onFoot && !G.down && QST.near && !SHOP.inside) pr = APP.touch ? 'Tap CAR to read the quest board' : `${key('F')}Read the quest board: Easy to Absolute Legend`;
   if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
@@ -597,7 +598,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyU') openJobs();
       else if (e.code === 'KeyY') openQuests();
       else if (e.code === 'KeyB') dropBomb();
-      else if (e.code === 'KeyG') useCarrot();
+      else if (e.code === 'KeyG') { if (!(G.onFoot && MELEE.held) && carrotTarget()) { useCarrot(); MELEE.skipG = true; } }
       else if (e.code === 'KeyX') useMedkit();
       else if (e.code === 'KeyL') toggleLock();
       else if (e.code === 'KeyK') showHelp();
@@ -672,6 +673,8 @@ function readInput(P) {
     I.fwd = off ? 0 : thr > 0.3 ? 1 : brk > 0.3 ? -1 : 0; I.turn = off ? 0 : steer; I.sprint = nitro;
     I.mz = off ? 0 : padY ? -padY : (thr > 0.3 ? 1 : 0) - (brk > 0.3 ? 1 : 0); I.mx = off ? 0 : padX ? padX : -Math.sign(steer);   // camera-relative: forward / right
     I.jump = !off && hand && !HERO.jumpHeld; HERO.jumpHeld = hand;
+    if (!KEYS.KeyG) MELEE.skipG = false;
+    I.grab = !off && !!((KEYS.KeyG && !MELEE.skipG) || TOUCH.jet);   // G (GRAB on touch): grab, throw, hold to choke
     const pu = punch || horn;
     if (PUG.held) { const t = pu || ARMS.mouse.down; ARMS.trigger = false; I.punch = false; if (!off && t && !HERO.punchHeld) throwPug(pugClick); HERO.punchHeld = t; }   // holding a pug bomb: the fire button throws it
     else if (INV.tool) { ARMS.trigger = false; I.punch = false; invToolInput(!off && (pu || ARMS.mouse.btn), pugClick); HERO.punchHeld = pu; }   // dynamite, the gas can, a medkit...: the fire button uses it

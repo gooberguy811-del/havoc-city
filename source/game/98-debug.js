@@ -35,3 +35,4 @@ Object.defineProperty(window.__havoc, 'sun', { get: () => sun, configurable: tru
 Object.assign(window.__havoc, { Vehicle, bodyCircles, collideVehicles, collideStatic, vehiclePedHits, rayPed, planeRayHit, planeHitParts, applyShot, shotHitCar, shotHitPlane, PED_LIMBS });
 Object.assign(window.__havoc, { spawnPedAt, PLANE_DEFS });
 Object.assign(window.__havoc, { updatePlanes, planeObstacles, planeSeen, planeCrumple, planeCrumpleToward, planeWreckFall, surfAt });
+Object.assign(window.__havoc, { MELEE, ML_MOVES, meleeGrab, meleePunch, meleeUpdate, meleeRelease, meleeHurt, mlTarget, meleeFightAI, mlGrabbable, heroPoseFix });
