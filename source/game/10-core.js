@@ -18,12 +18,19 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 };
 
-const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godBomb: 'off', godRide: 'on' };
+const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
 const settings = Object.assign({}, SETTINGS_DEF, store.get('havoc.settings', {}));
 const CAR_DEF = { body: 'viper', paint: '#d22f3c', finish: 'gloss', stripes: false, stripe: '#f4f4f4', rim: 'sport', rimColor: '#c9ccd2', wheel: 'm', spoiler: 'none', neon: 'off', tint: 1, height: 'stock', plate: 'HAVOC', engine: 2, handling: 2, brakes: 2, armor: 1, nitro: true };
 const carCfg = Object.assign({}, CAR_DEF, store.get('havoc.car', {}));
 const saveSettings = () => store.set('havoc.settings', settings);
 const saveCar = () => store.set('havoc.car', carCfg);
+// battery saver: always, or (Auto) while the device says it's running on its battery. It caps the frame rate at 30,
+// renders at most one pixel per screen pixel and drops the shadow and glow passes. Browsers without the Battery
+// Status API (Safari, Firefox) never report it, so there Auto stays off: turn it On by hand.
+const BATT = { unplugged: !!store.get('havoc.unplugged', false), known: false };
+function saving() { return settings.battery === 'on' || (settings.battery === 'auto' && BATT.unplugged); }
+function qual() { return QUALITY[saving() && settings.quality === 'high' ? 'medium' : settings.quality] || QUALITY.medium; }   // the graphics preset in force
+function shadowsOn() { return !!qual().shadow && !saving(); }
 
 const QUALITY = {
   low: { pr: 1, shadow: 0, fog: 330, draw: 150 },
@@ -35,7 +42,7 @@ const POLICE = { off: { mult: 0, aggr: 1 }, low: { mult: 0.6, aggr: 0.86 }, norm
 // ---------- renderer ----------
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: saving() ? 'low-power' : 'high-performance' });   // low-power: the built-in graphics, not the battery-hungry card (a laptop with two)
 } catch (e) {
   $('#nogl').hidden = false; $('#menu').hidden = true; throw e;
 }

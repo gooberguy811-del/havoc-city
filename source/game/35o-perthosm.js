@@ -483,12 +483,15 @@ function osmPost(W, root) {
 }
 
 // ---------- the minimap and big map: pictures of the map in tiles, drawn when first needed ----------
-// level 0: 512 m tiles at 2 m a pixel (buildings and all), 1: 2 km at 8 m, 2: 8 km at 32 m (water, parks, main roads)
-const OSM_MAP = { cache: new Map(), mpp: [2, 8, 32], max: 110, gone: new Set() };
+// Six levels of 256-pixel tiles, from 1 m a pixel (256 m tiles, every building's real shape) to 32 m a pixel (8 km tiles:
+// water, parks and main roads). A view never needs more than `view` tiles, so the `max` most recently used always hold
+// it: a bigger view than the cache made every tile push out another one it needed, and the map rebuilt itself forever,
+// full of holes. The coarsest level is kept for good, so there is always something to show while finer tiles are made.
+const OSM_MAP = { cache: new Map(), base: new Map(), mpp: [1, 2, 4, 8, 16, 32], max: 150, view: 60, gone: new Set() };
 const OSM_MAPCOL = { 1: '#2b5132', 2: '#244a2b', 3: '#8f8258', 4: '#2f5c35', 5: '#33603a', 6: '#363b44', 7: '#3a3f48', 8: '#2b4d45', 9: '#6b4a3a', 10: '#363a37' };
 function osmMapTile(W, lv, i, j) {
-  const key = lv + ':' + i + ':' + j, C = OSM_MAP.cache; let c = C.get(key);
-  if (c) { C.delete(key); C.set(key, c); return c; }   // most recently used last
+  const top = lv === OSM_MAP.mpp.length - 1, key = lv + ':' + i + ':' + j, C = top ? OSM_MAP.base : OSM_MAP.cache; let c = C.get(key);
+  if (c) { if (!top) { C.delete(key); C.set(key, c); } return c; }   // most recently used last
   const mpp = OSM_MAP.mpp[lv], T = 256 * mpp, x0 = i * T, z0 = j * T, D = W.osm;
   c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   // land and water, straight from the mask
@@ -508,13 +511,13 @@ function osmMapTile(W, lv, i, j) {
   g.fillStyle = '#2a2f39'; for (const b of W.blocks) if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1) g.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
   if (W.airport) { g.fillStyle = '#3d434d'; for (const p of W.airport.pave) g.fillRect(p.x0, p.z0, p.x1 - p.x0, p.z1 - p.z0); }
   // buildings
-  if (lv < 2) {
-    const t = D.bt, B = D.B, F = D.F, ia = Math.max(0, Math.floor((x0 - 60 - t.X0) / t.T)), ib = Math.min(t.NX - 1, Math.floor((x1 + 60 - t.X0) / t.T)), ja = Math.max(0, Math.floor((z0 - 60 - t.Z0) / t.T)), jb = Math.min(t.NZ - 1, Math.floor((z1 + 60 - t.Z0) / t.T));
+  if (mpp <= 8) {
+    const box = mpp > 2, t = D.bt, B = D.B, F = D.F, ia = Math.max(0, Math.floor((x0 - 60 - t.X0) / t.T)), ib = Math.min(t.NX - 1, Math.floor((x1 + 60 - t.X0) / t.T)), ja = Math.max(0, Math.floor((z0 - 60 - t.Z0) / t.T)), jb = Math.min(t.NZ - 1, Math.floor((z1 + 60 - t.Z0) / t.T));
     const live = new Path2D(), dead = new Path2D();
     for (let b = ja; b <= jb; b++) for (let a = ia; a <= ib; a++) {
       const k = b * t.NX + a;
-      for (let q = t.start[k]; q < t.start[k + 1]; q++) { const id = t.list[q]; if (osmBldHidden(W, id)) continue; const P = OSM_MAP.gone.has(id) ? dead : live; if (lv) { const q4 = id * 4; P.rect(B.bx[q4], B.bx[q4 + 1], Math.max(B.bx[q4 + 2] - B.bx[q4], 4), Math.max(B.bx[q4 + 3] - B.bx[q4 + 1], 4)); continue; } const o = B.off[id] * 2, n = B.cnt[id]; P.moveTo(B.v[o], B.v[o + 1]); for (let s = 1; s < n; s++) P.lineTo(B.v[o + s * 2], B.v[o + s * 2 + 1]); P.closePath(); }
-      for (let q = D.ft.start[k]; q < D.ft.start[k + 1]; q++) { const id = D.ft.list[q]; if (osmFillHidden(W, id)) continue; const P = OSM_MAP.gone.has(-1 - id) ? dead : live, c2 = Math.cos(F.a[id]), s2 = Math.sin(F.a[id]), hx = F.w[id] / 2, hz = F.d[id] / 2; if (lv) { P.rect(F.x[id] - hx, F.z[id] - hz, hx * 2, hz * 2); continue; }
+      for (let q = t.start[k]; q < t.start[k + 1]; q++) { const id = t.list[q]; if (osmBldHidden(W, id)) continue; const P = OSM_MAP.gone.has(id) ? dead : live; if (box) { const q4 = id * 4; P.rect(B.bx[q4], B.bx[q4 + 1], Math.max(B.bx[q4 + 2] - B.bx[q4], 4), Math.max(B.bx[q4 + 3] - B.bx[q4 + 1], 4)); continue; } const o = B.off[id] * 2, n = B.cnt[id]; P.moveTo(B.v[o], B.v[o + 1]); for (let s = 1; s < n; s++) P.lineTo(B.v[o + s * 2], B.v[o + s * 2 + 1]); P.closePath(); }
+      for (let q = D.ft.start[k]; q < D.ft.start[k + 1]; q++) { const id = D.ft.list[q]; if (osmFillHidden(W, id)) continue; const P = OSM_MAP.gone.has(-1 - id) ? dead : live, c2 = Math.cos(F.a[id]), s2 = Math.sin(F.a[id]), hx = F.w[id] / 2, hz = F.d[id] / 2; if (box) { P.rect(F.x[id] - hx, F.z[id] - hz, hx * 2, hz * 2); continue; }
         for (let s = 0; s < 4; s++) { const u = s === 0 || s === 3 ? -hx : hx, v = s < 2 ? -hz : hz, x = F.x[id] + u * c2 - v * s2, z = F.z[id] + u * s2 + v * c2; s ? P.lineTo(x, z) : P.moveTo(x, z); } P.closePath(); }
     }
     g.fillStyle = '#48505f'; g.fill(live); g.fillStyle = '#6b5640'; g.fill(dead);
@@ -523,28 +526,55 @@ function osmMapTile(W, lv, i, j) {
   // roads: streets, main roads, highways and freeways
   const es = W.edgeGrid.query(x0 - 20, z0 - 20, x1 + 20, z1 + 20, []), RC = ['#6f7888', '#7f889a', '#8c95a6', '#9aa3b3', '#b9a774', '#c9a45a'];
   for (let cls = 0; cls <= 5; cls++) {
-    if (lv === 2 && cls < 2) continue;
+    if (cls < (mpp >= 32 ? 2 : mpp >= 16 ? 1 : 0)) continue;   // zoomed right out: no side streets
     g.beginPath(); for (const e of es) { if (e.cls !== cls) continue; const A = W.nodes[e.a], B = W.nodes[e.b]; g.moveTo(A.x, A.z); g.lineTo(B.x, B.z); }
     g.strokeStyle = RC[cls]; g.lineWidth = Math.max(W.hw * 2 + (cls >= 4 ? 2 : 0), mpp * (cls >= 4 ? 1.6 : 1.1)); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
   }
   if (W.airport) { const r = W.airport.runway; g.fillStyle = '#7a818c'; g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0); }
-  C.set(key, c); if (C.size > OSM_MAP.max) C.delete(C.keys().next().value);
+  C.set(key, c); if (!top && C.size > OSM_MAP.max) C.delete(C.keys().next().value);
   return c;
 }
-// forget the pictures that show a building that has just come down
+// forget the pictures that show a building that has just come down (the coarsest level shows no buildings)
 function osmMapDirty(x, z) { for (const key of [...OSM_MAP.cache.keys()]) { const [lv, i, j] = key.split(':').map(Number), T = 256 * OSM_MAP.mpp[lv]; if (x > i * T - 30 && x < (i + 1) * T + 30 && z > j * T - 30 && z < (j + 1) * T + 30) OSM_MAP.cache.delete(key); } }
-// g already maps world metres to the screen; ppm is screen pixels per metre. Draws at most `budget` new tiles,
-// standing in coarser ones for the rest (the next frame carries on).
+// the finest level that the screen can show (a tile pixel at least about half a screen pixel) in at most OSM_MAP.view tiles
+function osmMapLevel(x0, z0, x1, z1, ppm) {
+  const M = OSM_MAP.mpp, top = M.length - 1;
+  for (let l = 0; l < top; l++) {
+    if (M[l] * ppm < 0.45) continue;
+    const T = 256 * M[l]; if ((Math.floor(x1 / T) - Math.floor(x0 / T) + 1) * (Math.floor(z1 / T) - Math.floor(z0 / T) + 1) <= OSM_MAP.view) return l;
+  }
+  return top;
+}
+// g already maps world metres to the screen; ppm is screen pixels per metre. Draws at most `budget` new tiles, the middle
+// of the view first, standing in coarser ones for the rest (the caller draws again next frame while any are left).
 function osmMapDraw(g, x0, z0, x1, z1, ppm, budget) {
-  const lv = ppm > 0.22 ? 0 : ppm > 0.05 ? 1 : 2, tEnd = performance.now() + 10;
+  const M = OSM_MAP.mpp, top = M.length - 1, lv = osmMapLevel(x0, z0, x1, z1, ppm), tEnd = performance.now() + 10, e = 0.75 / ppm;   // e: each tile a little wider than its square, so no hairline shows between two
   let made = 0, left = false;
-  const draw = (l, i, j, tryOnly) => { const T = 256 * OSM_MAP.mpp[l], key = l + ':' + i + ':' + j; if (!OSM_MAP.cache.has(key)) { if (tryOnly) return false; if (made >= (budget || 99) || (made && performance.now() > tEnd)) { left = true; return false; } made++; } g.drawImage(osmMapTile(W, l, i, j), i * T, j * T, T, T); return true; };
-  const T = 256 * OSM_MAP.mpp[lv];
+  const has = (l, key) => (l === top ? OSM_MAP.base : OSM_MAP.cache).has(key);
+  const draw = (l, i, j, tryOnly) => {
+    const T = 256 * M[l], key = l + ':' + i + ':' + j;
+    if (!has(l, key)) { if (tryOnly) return false; if (made >= (budget || 99) || (made && performance.now() > tEnd)) { left = true; return false; } made++; }
+    g.drawImage(osmMapTile(W, l, i, j), i * T, j * T, T + e, T + e); return true;
+  };
+  // the coarsest pictures under the whole view come first (a few, made once and kept), so no hole ever shows while the rest are made
+  const TT = 256 * M[top];
+  for (let j = Math.floor(z0 / TT); j * TT < z1 && !left; j++) for (let i = Math.floor(x0 / TT); i * TT < x1; i++) {
+    if (OSM_MAP.base.has(top + ':' + i + ':' + j)) continue;
+    if (made >= (budget || 99) || (made && performance.now() > tEnd)) { left = true; break; }
+    osmMapTile(W, top, i, j); made++;
+  }
+  const T = 256 * M[lv], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, todo = [];
+  for (let j = Math.floor(z0 / T); j * T < z1; j++) for (let i = Math.floor(x0 / T); i * T < x1; i++) todo.push([i, j, ((i + 0.5) * T - cx) ** 2 + ((j + 0.5) * T - cz) ** 2]);
+  todo.sort((a, b) => a[2] - b[2]);
   g.imageSmoothingEnabled = true;
-  for (let j = Math.floor(z0 / T); j * T < z1; j++) for (let i = Math.floor(x0 / T); i * T < x1; i++) {
+  for (const [i, j] of todo) {
     if (draw(lv, i, j)) continue;
-    // not drawn yet: the coarser picture of the same spot
-    for (let l = lv + 1; l <= 2; l++) { const T2 = 256 * OSM_MAP.mpp[l], i2 = Math.floor(i * T / T2), j2 = Math.floor(j * T / T2); g.save(); g.beginPath(); g.rect(i * T, j * T, T, T); g.clip(); const ok = draw(l, i2, j2, l < 2); g.restore(); if (ok) break; }
+    // not made yet: the nearest coarser picture of the same spot that is ready (the coarsest is made if need be)
+    for (let l = lv + 1; l <= top; l++) {
+      const T2 = 256 * M[l], i2 = Math.floor(i * T / T2), j2 = Math.floor(j * T / T2);
+      if (l < top && !has(l, l + ':' + i2 + ':' + j2)) continue;
+      g.save(); g.beginPath(); g.rect(i * T, j * T, T + e, T + e); g.clip(); const ok = draw(l, i2, j2, false); g.restore(); if (ok) break;
+    }
   }
   return left ? Math.max(made, budget || 1) : made;   // left over: the caller draws again next frame
 }

@@ -5,9 +5,9 @@ const APP = { mode: 'menu', paused: false, garageFrom: 'menu', worldId: null };
 
 // ---------------- audio: real recordings (CC0, freesound.org; see SND_CREDITS) ----------------
 const SFX = {
-  ctx: null, master: null, bufs: {}, L: {}, last: {}, horn: false, ready: false,
+  ctx: null, master: null, bufs: {}, L: {}, last: {}, horn: false, ready: false, zz: false, lastPlay: 0,
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { this.zz = false; if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
       const c = this.ctx = new AC();
@@ -41,11 +41,19 @@ const SFX = {
     mk('ev', 'ev', 3000); mk('thr', 'jet', 7000); mk('rain', 'rain', 9000); mk('heli', 'heli', 4000); mk('heliCop', 'heli', 1800); mk('siren', 'siren'); mk('skid', 'skid'); mk('scrape', 'scrape', 6000); mk('horn', 'horn');
   },
   setVolume(v) { if (this.master) this.master.gain.value = v / 100 * 0.9; },
+  // nothing to hear (paused, in the menus, the tab hidden): put the sound card to sleep, or it keeps mixing a dozen
+  // silent engine and rain loops; any sound that plays wakes it again
+  nap() {
+    const c = this.ctx; if (!c) return;
+    const quiet = document.hidden || ((APP.mode !== 'game' || APP.paused) && performance.now() - this.lastPlay > 4000);
+    if (quiet !== this.zz) { this.zz = quiet; const p = quiet ? c.suspend() : c.resume(); if (p && p.catch) p.catch(() => { }); }
+  },
   ok(name, gap) { const t = performance.now(); if (this.last[name] && t - this.last[name] < gap) return false; this.last[name] = t; return !!this.ctx; },
   att(x, z) { return clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 90, 0, 1); },
   // play one recording: volume, playback rate (pitch), start delay, optional low-pass (distance muffle)
   play(name, vol, rate, delay, lp) {
     const c = this.ctx, b = this.bufs[name]; if (!c || !b || !(vol > 0.005)) return null;
+    this.lastPlay = performance.now(); if (this.zz && !document.hidden) { this.zz = false; c.resume(); }
     const s = c.createBufferSource(); s.buffer = b; s.playbackRate.value = (rate || 1) * (G.slowmo > 0 && APP.mode === 'game' ? 0.75 : 1);
     const g = c.createGain(); g.gain.value = vol * (SND_TRIM[name] || 1); let n = s;
     if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); n = f; }
@@ -192,9 +200,9 @@ function applyTime() {
   for (const m of ptMats) m.uniforms.uFogColor.value.copy(scene.fog.color);
 }
 function applyQuality() {
-  const Q = QUALITY[settings.quality] || QUALITY.medium;
+  const Q = qual();
   DYN.scale = 1; renderer.setPixelRatio(basePR());
-  if (Q.shadow) { sun.castShadow = true; if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
+  if (shadowsOn()) { sun.castShadow = true; if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
   else sun.castShadow = false;
   scene.fog.near = Q.fog * 0.22; scene.fog.far = Q.fog;
   for (const m of ptMats) { m.uniforms.uFogNear.value = scene.fog.near; m.uniforms.uFogFar.value = scene.fog.far; }
@@ -495,7 +503,7 @@ function updateHUD(dt) {
   if (HUD.stuntT > 0) { HUD.stuntT -= dt; if (HUD.stuntT <= 0) el('stunt').style.opacity = '0'; }
   if (HUD.helpT > 0) { HUD.helpT -= dt; if (HUD.helpT <= 0) { el('help').style.opacity = '0'; el('help').classList.remove('force'); } }
   updateMissionHUD();
-  drawMinimap();
+  HUD.mmT = (HUD.mmT || 0) + dt; if (HUD.mmT > 0.03) { HUD.mmT = 0; drawMinimap(); }   // 30 times a second is plenty for the minimap
 }
 function drawMinimap() {
   const g = HUD.mm, cv = g.canvas, size = cv.width, P = PF(), half = size / 2;
@@ -931,6 +939,8 @@ const SET_SCHEMA = [
   { k: 'guns', label: 'Guns', sub: 'Your weapons, and police who shoot back', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'gore', label: 'Gore', sub: 'High adds dismemberment', type: 'seg', opts: [['off', 'Off'], ['low', 'Low'], ['high', 'High']] },
   { k: 'damage', label: 'Crash damage', sub: 'How much cars crumple and break apart', type: 'seg', opts: [['arcade', 'Arcade'], ['realistic', 'Realistic'], ['brutal', 'Brutal']] },
+  { k: 'battery', label: 'Battery saver', sub: 'Caps the game at 30 FPS and turns off shadows and glow, so a laptop or phone lasts much longer. Auto: whenever the device is unplugged (Chrome and Edge can tell; elsewhere pick On). On also uses the built-in graphics chip from the next time the game loads', type: 'seg', opts: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] },
+  { k: 'fpsCap', label: 'Frame rate limit', sub: 'Most screens show 60 frames a second. Fast screens can show more, but drawing more uses more power and heat', type: 'seg', opts: [['30', '30'], ['60', '60'], ['max', 'No limit']] },
   { k: 'autoRes', label: 'Auto resolution', sub: 'Renders slightly fewer pixels when the frame rate drops, so it stays smooth', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'fps', label: 'Show FPS', sub: 'Frames per second, at the top of the screen', type: 'seg', opts: [['off', 'Off'], ['on', 'On']] },
   { k: 'camStyle', label: 'On-foot camera', sub: 'Roblox: drag or Ctrl shift-lock to look, scroll to zoom. Classic: the camera follows behind you', type: 'seg', opts: [['roblox', 'Roblox'], ['classic', 'Classic']] },
@@ -967,7 +977,7 @@ function renderSettings() {
 function onSettingChange(k) {
   if (k === 'volume') SFX.setVolume(settings.volume);
   if ((k === 'time' || k === 'weather') && APP.worldId) applyTime();
-  if (k === 'quality') applyQuality();
+  if (k === 'quality' || k === 'battery') applyQuality();
   if (k === 'debris') resizeRubble();
   if (k === 'police' && settings.police === 'off') resetWanted();
   if (k === 'guns' && settings.guns === 'off') selectWeapon(0);
@@ -988,7 +998,7 @@ function closeSettings() { $('#settings').hidden = true; if (APP.mode === 'game'
 let VW = 0, VH = 0;
 // ---- automatic resolution: when the frame rate sags, render fewer pixels (the HUD and menus stay sharp) ----
 const DYN = { scale: 1, sum: 0, sq: 0, n: 0, t: 0, fpsT: 0, fpsN: 0, warm: 4, probe: null, noGain: false };
-function basePR() { const Q = QUALITY[settings.quality] || QUALITY.medium; return Math.min(window.devicePixelRatio || 1, Q.pr); }
+function basePR() { return Math.min(window.devicePixelRatio || 1, qual().pr, saving() ? 1 : 9); }
 function dynRes(rdt) {
   if (APP.mode !== 'game' || APP.paused || BM.open || !(rdt > 0)) { DYN.sum = DYN.sq = DYN.n = DYN.t = 0; DYN.warm = Math.max(DYN.warm, APP.mode === 'game' ? 1 : 4); return; }
   // optional frame-rate readout
@@ -1001,17 +1011,33 @@ function dynRes(rdt) {
   const avg = DYN.sum / DYN.n, sd = Math.sqrt(Math.max(0, DYN.sq / DYN.n - avg * avg)); DYN.sum = DYN.sq = DYN.n = DYN.t = 0;
   // A steady 30 fps is either a graphics card that just misses 60, or a browser capping the rate to save power. Fewer pixels
   // only help the first, so try one step down: keep it if the frame rate improves, otherwise go back and stop trying.
-  const steady30 = Math.abs(avg - 1 / 30) < 0.002 && sd < 0.003, base = basePR(), floor = Math.min(1, 0.6 / base);
+  const tgt = 1 / (frameCap() || 60), steady30 = tgt < 1 / 31 && Math.abs(avg - 1 / 30) < 0.002 && sd < 0.003, base = basePR(), floor = Math.min(1, 0.6 / base);   // a 30 cap is meant to run at 30
   if (!steady30) DYN.noGain = false;
   let s = DYN.scale;
   if (DYN.probe) {
     const pb = DYN.probe; DYN.probe = null;
     if (avg > pb.avg * 0.9) { s = pb.scale; DYN.noGain = true; }   // no better: the rate was capped, not slow
-  } else if (avg > 1 / 45 && !(steady30 && DYN.noGain)) {
+  } else if (avg > tgt * 1.33 && !(steady30 && DYN.noGain)) {
     if (steady30) DYN.probe = { scale: s, avg };
     s = Math.max(floor, s * 0.85);
-  } else if (avg < 1 / 57 && s < 1) s = Math.min(1, s * 1.08);
+  } else if (avg < tgt * 1.055 && s < 1) s = Math.min(1, s * 1.08);
   if (Math.abs(s - DYN.scale) > 0.005) { DYN.scale = s; renderer.setPixelRatio(base * s); onResize(); }
+}
+// Auto battery saver follows the charger (Chrome and Edge report it). Remembered, so the next load can pick the
+// built-in graphics chip before the game starts.
+function battWatch() {
+  try {
+    if (!navigator.getBattery) return;
+    navigator.getBattery().then(b => {
+      const f = () => {
+        const was = saving(); BATT.known = true; BATT.unplugged = !b.charging; store.set('havoc.unplugged', BATT.unplugged);
+        if (saving() === was) return;
+        applyQuality();
+        if (APP.mode === 'game' && settings.battery === 'auto') feed(saving() ? 'Unplugged: battery saver on (change it in Settings)' : 'Plugged in: battery saver off', 'blue');
+      };
+      f(); b.addEventListener('chargingchange', f);
+    }).catch(() => { });
+  } catch (e) { }
 }
 function onResize() {
   const w = window.innerWidth, h = window.innerHeight; VW = w; VH = h;
@@ -1078,15 +1104,29 @@ function boot() {
   $('#pQuit').onclick = () => { showMenu(); };
   $('#pControls').onclick = () => { togglePause(false); showHelp(); };
   $('#pauseBtn').onclick = () => togglePause(true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && APP.mode === 'game' && !APP.paused) togglePause(true); });
-  onResize(); applyQuality();
+  document.addEventListener('visibilitychange', () => { if (document.hidden && APP.mode === 'game' && !APP.paused) togglePause(true); SFX.nap(); });   // no frames come while hidden: rest the sound now
+  battWatch(); onResize(); applyQuality();
   showMenu();
   requestAnimationFrame(frame);
 }
 let lastT = performance.now();
-const PERF = { upd: 0 };
+const PERF = { upd: 0 }, PACE = { next: 0, saving: false };
+// how many frames a second to draw right now (0: as many as the screen shows). Every frame costs battery, so the
+// menu's turning car gets 30 and a paused game, where nothing moves, a trickle.
+function frameCap() {
+  if (APP.mode !== 'game') return 30;
+  if (APP.paused || BM.open) return 6;
+  const c = settings.fpsCap === 'max' ? 0 : +settings.fpsCap || 60;
+  return saving() ? Math.min(c || 30, 30) : c;
+}
 function frame(now) {
   requestAnimationFrame(frame);
+  const cap = frameCap(); if (cap !== PACE.cap) { PACE.cap = cap; PACE.next = 0; }
+  if (cap) {   // skip screen refreshes until the next frame is due; a little slack so a 60 Hz screen at a 60 cap never skips one
+    const iv = 1000 / cap; if (now < PACE.next - 2) return;
+    PACE.next = Math.max(PACE.next + iv, now + iv * 0.5); if (PACE.next > now + iv) PACE.next = now + iv;
+  } else PACE.next = now;
+  SFX.nap();
   const rdt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
   try {
     rbxPointer(false);   // menus, pause and the map always get the mouse back

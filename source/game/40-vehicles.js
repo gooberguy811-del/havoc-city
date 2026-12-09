@@ -14,15 +14,22 @@ function computeStats(cfg) {
     mass: s.mass * (1 + ar * 0.06), hp: s.hp * [1, 1.45, 2, 2.7][ar], wb: B.wb, steerMax: 0.62, steerFall: 16, nitro: !!cfg.nitro
   };
 }
+// circles along the body for bumping into things: close enough that nothing fits between them, so a bus is 7 and a car is still 3
+function bodyCircles(front, rear, r) {
+  const a = front - r, b = rear + r, n = Math.max(3, Math.ceil(Math.max(0, a - b) / (1.5 * r)) + 1), o = [];
+  for (let i = 0; i < n; i++) o.push(a + (b - a) * i / (n - 1));
+  return o;
+}
 class Vehicle {
   constructor(cfg, kind, opts = {}) {
     this.cfg = cfg; this.kind = kind; this.police = kind === 'police' || !!opts.police;
-    this.model = buildCarModel(cfg, { police: this.police, ownTail: kind === 'player', detail: kind === 'player', blob: !QUALITY[settings.quality].shadow });
+    this.model = buildCarModel(cfg, { police: this.police, ownTail: kind === 'player', detail: kind === 'player', blob: !shadowsOn() });
     this.obj = this.model.root; scene.add(this.obj);
     const d = this.model.dims;
     this.front = d.front; this.rear = d.rear; this.halfW = d.W / 2; this.height = d.H; this.wr = d.wr; this.hc = this.model.hc;
     this.st = computeStats(cfg); this.mass = this.st.mass; this.inertia = this.mass * (d.L * d.L + d.W * d.W) / 12;
-    this.cr = this.halfW * 1.0; this.co = [d.front - this.cr, (d.front + d.rear) / 2, d.rear + this.cr];
+    this.cr = this.halfW * 1.0; this.co = bodyCircles(d.front, d.rear, this.cr);
+    this.reach = Math.hypot(Math.max(d.front, -d.rear) + 0.3, this.halfW + 0.3);   // nothing of it sticks out further than this from its middle
     this.x = 0; this.z = 0; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0; this.h = 0; this.av = 0; this.steer = 0; this.onGround = true; this.pitch = 0; this.lean = 0; this.vf = 0;
     this.roll = 0; this.rollV = 0; this.pit = 0; this.pitV = 0; this.tumble = false; this.flipped = false;
     this.health = this.st.hp; this.maxHp = this.st.hp; this.wrecked = false; this.nitro = 1; this.air = 1; this.boosting = false; this.slip = 0;
@@ -592,7 +599,7 @@ function collideStatic(v) {
   W.boxGrid.query(v.x - R, v.z - R, v.x + R, v.z + R, _bx);
   for (const b of _bx) {
     if (b.gone || v.y > b.h - 0.15 || (b.y0 != null && v.y + (v.height || 1.4) < b.y0)) continue;   // gone, over it, or under a stretch of wall with a hole below
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < v.co.length; k++) {
       const r = v.cr, cx = v.x + fx * v.co[k], cz = v.z + fz * v.co[k];
       if (cx < b.x0 - r || cx > b.x1 + r || cz < b.z0 - r || cz > b.z1 + r) continue;
       const px = clamp(cx, b.x0, b.x1), pz = clamp(cz, b.z0, b.z1);
@@ -642,10 +649,10 @@ function collideVehicles() {
     const A = L[i];
     for (let j = i + 1; j < L.length; j++) {
       const B = L[j], dx = B.x - A.x, dz = B.z - A.z;
-      if (dx * dx + dz * dz > 56 || A.loop || B.loop) continue;
+      const rr = A.reach + B.reach; if (dx * dx + dz * dz > rr * rr || A.loop || B.loop) continue;
       if (Math.abs(A.y - B.y) > 1.3) continue;
       const fax = Math.sin(A.h), faz = Math.cos(A.h), fbx = Math.sin(B.h), fbz = Math.cos(B.h);
-      for (let ka = 0; ka < 3; ka++) for (let kb = 0; kb < 3; kb++) {
+      for (let ka = 0; ka < A.co.length; ka++) for (let kb = 0; kb < B.co.length; kb++) {
         const ax = A.x + fax * A.co[ka], az = A.z + faz * A.co[ka], bx = B.x + fbx * B.co[kb], bz = B.z + fbz * B.co[kb];
         const ddx = bx - ax, ddz = bz - az, d2 = ddx * ddx + ddz * ddz, rs = A.cr + B.cr;
         if (d2 >= rs * rs || d2 < 1e-8) continue;
@@ -1114,7 +1121,7 @@ function spawnAI(kind, minR, maxR, avoidView) {
 function manageTraffic(dt, initial) {
   G.trafficT -= dt; if (G.trafficT > 0 && !initial) return; G.trafficT = 0.2;
   const P = PF(); if (!P) return;
-  const draw = QUALITY[settings.quality].draw;
+  const draw = qual().draw;
   const target = W.noTraffic ? 0 : Math.round(settings.trafficDensity / 100 * 34 * (W.big ? trafficMul(P.x, P.z) : 1));   // busier where the live map was red   // the Testing Zone is a closed course
   let traffic = 0, police = 0;
   for (let i = VEH.list.length - 1; i >= 0; i--) {

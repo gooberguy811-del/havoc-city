@@ -349,7 +349,7 @@ function netDriveAvatar(N, s, dt) {
     v.roll = nnum(s.r); v.pit = nnum(s.pt); v.onGround = !s.air; v.netLean = clamp(nnum(s.ln), -0.9, 0.9); v.netWh = clamp(nnum(s.wh), 0, 0.5); v.tumble = !!s.tb; v.flipped = !!s.fl; v.boosting = !!s.nb; v.jetOn = !!s.jt; v.input.steer = clamp(nnum(s.sr), -1, 1);
     v.health = clamp(nnum(s.hp, 100), 0, 100) / 100 * v.maxHp;
     if (s.wr && !v.wrecked) { v.wrecked = true; v.burnT = 22; burnModel(v.model); }
-    v.obj.visible = Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < QUALITY[settings.quality].draw;
+    v.obj.visible = Math.hypot(v.x - camera.position.x, v.z - camera.position.z) < qual().draw;
   } else if (N.avKind === 'p') {
     const pl = a;
     pl.x = N.x; pl.y = N.y; pl.z = N.z; pl.yaw = N.h; pl.pitch = nnum(s.pp); pl.roll = nnum(s.pr); pl.V.set(nnum(s.vx), nnum(s.vy), nnum(s.vz)); pl.T = clamp(nnum(s.T), 0, 1); pl.ground = !!s.gnd; pl.dead = !!s.dead;

@@ -93,10 +93,11 @@ function foodMinimap(g, toS, size, R) {
   }
 }
 function foodBigMap(g, toS, s, u, w, h, poi) {
-  if (s < 0.45) return;
+  if (s / u < 0.45) return;   // (s is canvas pixels a metre: twice as many on a 2x screen)
+  const k = 4.2 * u, cell = k * 2.2, taken = new Set();
   for (const f of FOOD.list) {
     const [x, y] = toS(f.x, f.z); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
-    const k = 4.2 * u; g.fillStyle = FOOD_KINDS[f.k].col; g.strokeStyle = '#f4f1e6'; g.lineWidth = 1.5 * u; g.beginPath(); g.arc(x, y, k, 0, TAU); g.fill(); g.stroke(); poi(x, y, 8 * u, { t: 'food', f });
+    const ci = Math.floor(x / cell), cj = Math.floor(y / cell), id = ci + ':' + cj; if (taken.has(id)) continue; taken.add(id);   // a row of shops on one street: one dot per spot, not a pile g.fillStyle = FOOD_KINDS[f.k].col; g.strokeStyle = '#f4f1e6'; g.lineWidth = 1.5 * u; g.beginPath(); g.arc(x, y, k, 0, TAU); g.fill(); g.stroke(); poi(x, y, 8 * u, { t: 'food', f });
   }
 }
 function foodInfo(f) {

@@ -390,6 +390,7 @@ function flameShot(o, dx, dy, dz, w) {
   gasIgnite(h.x, h.z, 1.4, 0, h.y); for (let t = 2; t < reach; t += 2) gasIgnite(o.x + dx * t, o.z + dz * t, 0.7, 0, o.y + dy * t);
   for (const b of GAS.barrels) if (!b.st && inCone(b.x, b.y + 0.5, b.z)) barrelBurst(b, 'hero', true, 0.8);
   if (h.type === 'heli') heliDamage(3, true);
+  else if (h.type === 'plane' && !h.obj.remote) damagePlane(h.obj, 4, 'hero');
   if ((h.type === 'ground' || h.type === 'world') && Math.random() < 0.18) BOOM.fires.push({ x: h.x, z: h.z, r: 1, t: 0, life: rand(2.5, 4), y: h.type === 'world' ? h.y : undefined, gas: true });
 }
 
@@ -492,9 +493,10 @@ function lootMinimap(g, toS, size, R) {
   }
 }
 function lootBigMap(g, toS, s, u, badge, w, h, poi) {
-  if (s > 0.2) for (const c of LOOT.crates) {
+  const ppm = s / u;   // screen (CSS) pixels a metre, the same on any screen
+  if (ppm > 0.2) for (const c of LOOT.crates) {
     if (c.open > 0) continue; const [x, y] = toS(c.x, c.z); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
     const k = 4 * u; g.fillStyle = CRATE_T[c.t].col; g.strokeStyle = '#0c0e13'; g.lineWidth = 1.5 * u; g.fillRect(x - k, y - k, k * 2, k * 2); g.strokeRect(x - k, y - k, k * 2, k * 2); poi(x, y, 9 * u, { t: 'crate', c });
   }
-  if (!W.big || s > 0.05) for (const b of LOOT.benches) { const [x, y] = toS(b.x, b.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; badge(b.x, b.z, 'W', '#d9dde3', { t: 'bench' }); }
+  if (!W.big || ppm > 0.05) for (const b of LOOT.benches) { const [x, y] = toS(b.x, b.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; badge(b.x, b.z, 'W', '#d9dde3', { t: 'bench' }); }
 }

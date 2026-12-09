@@ -103,18 +103,55 @@ function rayAABB(ox, oy, oz, dx, dy, dz, x0, y0, z0, x1, y1, z1) {
   return tmin;
 }
 // returns {t, type, obj, x, y, z} for the first thing along the ray
+// people: standing up, a 0.32 m upright cylinder (plus arms held out); lying, sitting or crouched, limb by limb from the pose they're drawn in
+const PED_LIMBS = [[1, 0, 0.12, 1], [1, 8, 0.17], [2, 3, 0.09], [9, 10, 0.11], [9, 11, 0.09], [11, 13, 0.07], [10, 12, 0.09], [12, 14, 0.07], [2, 4, 0.07], [4, 6, 0.06], [3, 5, 0.07], [5, 7, 0.06]];
+let _rpPart = 'body';
+function rayLimb(ox, oy, oz, dx, dy, dz, P, i, j, r, far) {
+  const ax = P[i * 3], ay = P[i * 3 + 1], az = P[i * 3 + 2], ex = P[j * 3] - ax, ey = P[j * 3 + 1] - ay, ez = P[j * 3 + 2] - az, wx = ox - ax, wy = oy - ay, wz = oz - az;
+  const ee = ex * ex + ey * ey + ez * ez, de = dx * ex + dy * ey + dz * ez, dw = dx * wx + dy * wy + dz * wz, ew = ex * wx + ey * wy + ez * wz, den = ee - de * de;
+  let u = ee > 1e-9 && den > 1e-9 ? clamp((ew - dw * de) / den, 0, 1) : 0;
+  const t = clamp(u * de - dw, 0, far); u = ee > 1e-9 ? clamp((ew + t * de) / ee, 0, 1) : 0;
+  const qx = wx + t * dx - u * ex, qy = wy + t * dy - u * ey, qz = wz + t * dz - u * ez, d2 = qx * qx + qy * qy + qz * qz;
+  if (d2 >= r * r) return -1;
+  const h = t - Math.sqrt(r * r - d2); return h > 0 && h < far ? h : -1;
+}
+function rayPed(p, ox, oy, oz, dx, dy, dz, far) {
+  const s = p.scale || 1, P = p.pts, fresh = p.posT != null && Math.abs(GT - p.posT) < 0.3;   // posed in the last few frames (game time restarts with a new game)
+  let best = far, hit = false;
+  if (fresh) {   // nowhere near their middle: done
+    const cx = P[24] - ox, cy = P[25] - oy, cz = P[26] - oz, al = cx * dx + cy * dy + cz * dz;
+    if (al < -1.6 || al > far + 1.6 || cx * cx + cy * cy + cz * cz - al * al > 1.7 * s * s) return -1;
+  }
+  const lying = fresh && P[4] - p.y < 1.25 * s;
+  if (!lying) {
+    const fx = ox - p.x, fz = oz - p.z, a = dx * dx + dz * dz, y0 = p.y, y1 = p.y + 1.85 * s;
+    let t0 = -1e9, t1 = 1e9, miss = false;
+    if (a > 1e-9) { const b = fx * dx + fz * dz, c = fx * fx + fz * fz - 0.1, disc = b * b - a * c; if (disc < 0) miss = true; else { const q = Math.sqrt(disc); t0 = (-b - q) / a; t1 = (-b + q) / a; } }
+    else if (fx * fx + fz * fz > 0.1) miss = true;
+    if (!miss) {   // the top and bottom of the cylinder too, for shots from above
+      if (Math.abs(dy) > 1e-9) { let u0 = (y0 - oy) / dy, u1 = (y1 - oy) / dy; if (u0 > u1) { const w = u0; u0 = u1; u1 = w; } t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); }
+      else if (oy < y0 || oy > y1) miss = true;
+      if (!miss && t0 <= t1 && t0 >= 0 && t0 < best) { best = t0; hit = true; _rpPart = oy + dy * t0 > p.y + 1.5 * s ? 'head' : 'body'; }
+    }
+  }
+  if (fresh) for (let k = lying ? 0 : 8; k < PED_LIMBS.length; k++) {
+    const L = PED_LIMBS[k], t = rayLimb(ox, oy, oz, dx, dy, dz, P, L[0], L[1], L[2] * s, best);
+    if (t >= 0) { best = t; hit = true; _rpPart = L[3] ? 'head' : 'body'; }
+  }
+  return hit ? best : -1;
+}
 function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
-  let best = range, type = 'none', obj = null;
+  let best = range, type = 'none', obj = null, part = null;
   const ex = ox + dx * range, ez = oz + dz * range;
   W.boxGrid.query(Math.min(ox, ex) - 1, Math.min(oz, ez) - 1, Math.max(ox, ex) + 1, Math.max(oz, ez) + 1, _rb);
   for (const b of _rb) { const t = rayAABB(ox, oy, oz, dx, dy, dz, b.x0, b.y0 != null ? b.y0 : -2, b.z0, b.x1, b.h, b.z1); if (t >= 0 && t < best) { best = t; type = 'world'; obj = b; } }
   if (dy < -1e-4) { let t = (heightAt(ox, oz) - oy) / dy; if (t > 0) { const g = heightAt(ox + dx * t, oz + dz * t); t = (g - oy) / dy; if (t > 0 && t < best) { best = t; type = 'ground'; obj = null; } } }
   for (const v of VEH.list) {
     if (v === ignoreV) continue;
-    const wx = v.x - ox, wz = v.z - oz, along = wx * dx + wz * dz; if (along < -4 || along > best + 4) continue;
-    if (Math.abs(wx * dz - wz * dx) > 4) continue;
+    const R = v.reach, wx = v.x - ox, wz = v.z - oz, along = wx * dx + wz * dz; if (along < -R || along > best + R) continue;   // a bus is long: don't skip it because its middle is off to the side
+    if (Math.abs(wx * dz - wz * dx) > R) continue;
     const c = Math.cos(v.h), s = Math.sin(v.h), lox = (ox - v.x) * c - (oz - v.z) * s, loz = (ox - v.x) * s + (oz - v.z) * c, ldx = dx * c - dz * s, ldz = dx * s + dz * c;
-    const top = v.flipped || v.tumble ? v.y + v.halfW * 2 : v.y + v.height * 0.9;
+    const top = v.flipped || v.tumble ? v.y + v.halfW * 2 : v.y + (v.bike && (v.ai || v === G.player) ? 1.8 : v.height * 0.9);   // a bike with someone on it is as tall as they are
     const t = rayAABB(lox, oy, loz, ldx, dy, ldz, -v.halfW, v.y + 0.15, v.rear, v.halfW, top, v.front);
     if (t >= 0 && t < best) { best = t; type = 'car'; obj = v; }
   }
@@ -123,13 +160,11 @@ function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
     if (p.rag) {
       const P = p.rag.pos, cx = P[24] - ox, cz = P[26] - oz; if (Math.abs(cx * dz - cz * dx) > 2.5) continue;
       for (let i = 0; i < p.rag.n; i++) { const fx = ox - P[i * 3], fy = oy - P[i * 3 + 1], fz = oz - P[i * 3 + 2], b2 = fx * dx + fy * dy + fz * dz, cc = fx * fx + fy * fy + fz * fz - 0.06, disc = b2 * b2 - cc; if (disc < 0) continue; const t = -b2 - Math.sqrt(disc); if (t > 0 && t < best) { best = t; type = 'ped'; obj = p; } }
-    } else {
-      const fx = ox - p.x, fz = oz - p.z, a = dx * dx + dz * dz; if (a < 1e-6) continue;
-      const b2 = 2 * (fx * dx + fz * dz), cc = fx * fx + fz * fz - 0.1, disc = b2 * b2 - 4 * a * cc; if (disc < 0) continue;
-      const t = (-b2 - Math.sqrt(disc)) / (2 * a); if (t < 0 || t > best) continue;
-      const y = oy + dy * t; if (y < p.y || y > p.y + 1.85 * p.scale) continue;
-      best = t; type = 'ped'; obj = p;
-    }
+    } else { const t = rayPed(p, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; type = 'ped'; obj = p; part = _rpPart; } }
+  }
+  for (const pl of PLANES.list) {
+    if (ignoreHero && pl === G.plane) continue;   // your own plane's guns
+    const t = planeRayHit(pl, ox, oy, oz, dx, dy, dz, best); if (t >= 0) { best = t; type = 'plane'; obj = pl; }
   }
   W.propGrid.query(Math.min(ox, ex) - 1, Math.min(oz, ez) - 1, Math.max(ox, ex) + 1, Math.max(oz, ez) + 1, _rp);
   for (const pr of _rp) {
@@ -144,14 +179,15 @@ function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
     const fx = ox - HELI.x, fy = oy - (HELI.y - 0.5), fz = oz - HELI.z, b2 = fx * dx + fy * dy + fz * dz, cc = fx * fx + fy * fy + fz * fz - 7.8, disc = b2 * b2 - cc;
     if (disc >= 0) { const t = -b2 - Math.sqrt(disc); if (t > 0 && t < best) { best = t; type = 'heli'; obj = HELI; } }
   }
-  return { t: best, type, obj, x: ox + dx * best, y: oy + dy * best, z: oz + dz * best };
+  return { t: best, type, obj, part: type === 'ped' ? part : null, x: ox + dx * best, y: oy + dy * best, z: oz + dz * best };
 }
 
 // ---------- hits ----------
-function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer) {
-  if (q.remote) { if (byPlayer) netHit(q.remote, dmg * (hy > q.y + 1.5 * q.scale ? 2 : 1)); if (settings.gore !== 'off') bloodBurst(q.x, Math.min(hy, q.y + 1.7), q.z, dx * 2, dz * 2, 4, 0.5); return; }
+function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer, part) {
+  const isHead = part ? part === 'head' : hy > q.y + 1.5 * q.scale;   // the ray cast says which part it hit; otherwise go by height
+  if (q.remote) { if (byPlayer) netHit(q.remote, dmg * (isHead ? 2 : 1)); if (settings.gore !== 'off') bloodBurst(q.x, Math.min(hy, q.y + 1.7), q.z, dx * 2, dz * 2, 4, 0.5); return; }
   if (q.isHero) { heroDamage(dmg, 'gun'); return; }
-  const head = !q.rag && hy > q.y + 1.5 * q.scale;
+  const head = !q.rag && isHead;
   q.hp = (q.hp == null ? (q.cop ? 75 : 40) : q.hp) - dmg * (head ? 3 : 1);
   if (!q.rag) toRagdoll(q, dx * force, dz * force, 3.4, null);
   else { const R = q.rag; R.asleep = false; R.still = 0; for (let i = 0; i < R.n; i++) { const w = 1 / (1 + Math.hypot(R.pos[i * 3] - q.x, R.pos[i * 3 + 2] - q.z)); R.prev[i * 3] -= dx * force * 0.4 * w * RSTEP; R.prev[i * 3 + 2] -= dz * force * 0.4 * w * RSTEP; } }
@@ -164,8 +200,21 @@ function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer) {
     if (byPlayer && q.cop) { feed('Officer down', 'red'); dropPickup(q.x, q.z); }
   } else if (byPlayer) { addHeat(q.cop ? 0.6 : 0.3, q.cop ? 2 : 1, true); }
 }
+function shotHitPlane(pl, x, y, z, dmg, byPlayer) {
+  sparks(x, y, z, 3);
+  if (pl.remote) { if (byPlayer) netHit(pl.remote, dmg); return; }
+  if (pl.wreck) return;
+  damagePlane(pl, dmg * 0.5, byPlayer ? 'hero' : null);   // bodywork like a car's: a long burst brings one down
+  if (byPlayer && pl !== G.plane && GT - (pl.heatT || -9) > 2) { pl.heatT = GT; addHeat(0.1, 0, false); }
+}
 function shotHitCar(v, x, y, z, dx, dz, dmg, byPlayer) {
   if (v.remote) { if (byPlayer) netHit(v.remote, dmg); sparks(x, y, z, 3); return; }
+  if (v.bike && v.ai && !v.wrecked && y - v.y > 0.85) {   // that hit the rider, not the bike: they come off it
+    const q = spawnPedAt(v.x, v.z, v.police ? 'cop' : 'civ'); riderOff(v, q);
+    v.ai = null; v.kind = 'parked'; v.abandoned = true; v.abandonT = GT; if (byPlayer) v.lastPlayerHit = GT;
+    if (q) { q.y = v.y + 0.6; q.h = v.h; shotHitPed(q, dx, 0, dz, dmg, 4, y, byPlayer, y - v.y > 1.45 ? 'head' : 'body'); }
+    return;
+  }
   if (byPlayer) v.lastPlayerHit = GT;
   damageVehicle(v, dmg * 0.5 * (v.plate ? PLATE[v.plate].bullet / PLATE[v.plate].blast : 1), byPlayer ? (G.player || 'hero') : null);   // plated cars shrug off bullets
   if (v.plate && Math.random() < 0.5) { sparks(x, y, z, 4); if (SFX.ok('ping', 120)) SFX.play('clank', 0.35, 1.6); }
@@ -188,9 +237,10 @@ function applyShot(o, d, w, byPlayer, ignoreV, ignoreHero) {
   storeShot(h, byPlayer);
   if (byPlayer) gasShot(o, d, h);
   if (byPlayer && h.type === 'world' && (w.sniper || (w.spin && Math.random() < 0.05))) voxBlast(h.x - d.x * 0.2, h.y, h.z - d.z * 0.2, w.sniper ? 1.3 : 0.9, w.sniper ? 0.5 : 0.25);   // the .50 knocks lumps out of walls, and so does a long burst from the minigun
-  if (h.type === 'ped') shotHitPed(h.obj, d.x, d.y, d.z, w.dmg, w.force || 4, h.y, byPlayer);
+  if (h.type === 'ped') shotHitPed(h.obj, d.x, d.y, d.z, w.dmg, w.force || 4, h.y, byPlayer, h.part);
   else if (h.type === 'car') { shotHitCar(h.obj, h.x, h.y, h.z, d.x, d.z, w.dmg, byPlayer); if (w.sniper && !h.obj.remote) { breakGlass(h.obj); const c = h.obj; c.vx += d.x * 1.5; c.vz += d.z * 1.5; } }
   else if (h.type === 'heli') { heliDamage(w.dmg * (w.pellets > 1 ? 0.8 : 1), byPlayer); sparks(h.x, h.y, h.z, 4); }
+  else if (h.type === 'plane') shotHitPlane(h.obj, h.x, h.y, h.z, w.dmg * (w.pellets > 1 ? 0.8 : 1), byPlayer);
   else if (h.type === 'prop') { const pr = h.obj; knockProp(pr, { vx: d.x * 8, vz: d.z * 8, kind: byPlayer ? 'player' : 'x', player: byPlayer }, 8); }
   else if (h.type !== 'none') { sparks(h.x, h.y, h.z, 2); FX.smoke.emit(h.x, h.y, h.z, rand(-0.4, 0.4), rand(0.4, 1), rand(-0.4, 0.4), 0.6, 0.35, COL.dust, 0.5, 0, 1, 0.6, 4); }
   return h;

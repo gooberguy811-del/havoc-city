@@ -455,7 +455,7 @@ function vehiclePedHits() {
     const c = Math.cos(v.h), s = Math.sin(v.h);
     for (const p of PED.list) {
       if (!p.active || p.rag) continue;
-      const dx = p.x - v.x, dz = p.z - v.z; if (dx * dx + dz * dz > 30) continue;
+      const dx = p.x - v.x, dz = p.z - v.z, rr = v.reach + 0.3; if (dx * dx + dz * dz > rr * rr) continue;   // the whole length of a bus, not just near its middle
       if (v.y - p.y > 1.3 || p.y - v.y > (v.height || 1.5) + 0.3) continue;   // a car can't hit someone floating overhead
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) < v.halfW + 0.28 && lz < v.front + 0.28 && lz > v.rear - 0.28) {
@@ -473,7 +473,7 @@ function vehiclePedHits() {
 }
 function updatePeds(dt) {
   const P = PF(); if (!P) return;
-  const draw = QUALITY[settings.quality].draw * 0.75;
+  const draw = qual().draw * 0.75;
   PED.spawnT -= dt;
   let alive = 0, bodies = 0, oldest = null;
   for (const p of PED.list) {
@@ -519,7 +519,7 @@ function updatePeds(dt) {
     if (!p.active) continue;
     const far = !p.isHero && (p.x - cx) ** 2 + (p.z - cz) ** 2 > draw * draw;
     if (far) { hidePed(p); continue; }
-    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
+    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); p.posT = GT; if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
   }
   if (G.onFoot) updateFocus();
   // slots are handed out lowest-first, so only draw (and upload) up to the highest one in use, not all of PED.MAX
@@ -545,7 +545,7 @@ function riderMake(v) {
 }
 function bikeRiders() {
   const F = PED.skin; if (!F || !F.open) return;
-  const cx = camera.position.x, cz = camera.position.z, dr = QUALITY[settings.quality].draw * 0.75;
+  const cx = camera.position.x, cz = camera.position.z, dr = qual().draw * 0.75;
   for (const v of VEH.list) {
     if (!v.riderReal || (v.x - cx) ** 2 + (v.z - cz) ** 2 > dr * dr) continue;
     const who = v === G.player ? 'you' : 'ai'; if (v.rp && v.rpWho !== who) v.rp = null; v.rpWho = who;   // a new rider: a new body

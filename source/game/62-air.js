@@ -285,6 +285,32 @@ function leavePlane() {
   updateFocus();
 }
 function planeGround(pl) { return W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : heightAt(pl.x, pl.z); }
+// a bullet against a plane's own shape: a quick sphere round it first, then the triangles of the model you see
+const _plRay = new THREE.Raycaster(), _plHits = [], _plO = new THREE.Vector3(), _plD = new THREE.Vector3(), _plM = new THREE.Matrix4(), _plS = new THREE.Vector3();
+function planeHitParts(pl) {
+  if (pl._hm) return pl._hm;
+  const root = pl.m.root, list = []; let R = 2; root.updateMatrixWorld(true); _plM.copy(root.matrixWorld).invert();
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (mt && (mt.blending === THREE.AdditiveBlending || (mt.transparent && mt.opacity < 0.5))) return;   // flames, glow, prop blur
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const b = o.geometry.boundingSphere; _plS.copy(b.center).applyMatrix4(o.matrixWorld).applyMatrix4(_plM);
+    R = Math.max(R, _plS.length() + b.radius * o.matrixWorld.getMaxScaleOnAxis()); list.push(o);
+  });
+  pl._hr = R + 0.5; return (pl._hm = list);
+}
+function planeRayHit(pl, ox, oy, oz, dx, dy, dz, far) {
+  if (pl.sinkT != null && pl.sinkT > 6) return -1;
+  const parts = planeHitParts(pl), R = pl._hr, fx = ox - pl.x, fy = oy - pl.y, fz = oz - pl.z, b = fx * dx + fy * dy + fz * dz, c = fx * fx + fy * fy + fz * fz - R * R;
+  if (c > 0 && b > 0) return -1;
+  const disc = b * b - c; if (disc < 0 || -b - Math.sqrt(disc) > far) return -1;
+  pl.m.root.updateMatrixWorld(true);
+  _plRay.set(_plO.set(ox, oy, oz), _plD.set(dx, dy, dz)); _plRay.near = 0; _plRay.far = far; _plHits.length = 0;
+  for (const o of parts) { let v = true; for (let q = o; q && v; q = q.parent) v = q.visible; if (v) o.raycast(_plRay, _plHits); }
+  let t = -1; for (const h of _plHits) if (h.distance < far && (t < 0 || h.distance < t)) t = h.distance;
+  _plHits.length = 0; return t;
+}
 function damagePlane(pl, dmg, src) {
   if (pl.wreck || dmg <= 0 || godPlaneSafe(pl)) return;
   pl.hp -= dmg; if (isPlayerSrc(src)) pl.lastPlayerHit = GT;

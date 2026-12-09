@@ -453,7 +453,7 @@ function osmbRaster(n, h, out, s) {
     _xs.sort((a, b) => a - b);
     const spans = []; for (let k = 0; k + 1 < _xs.length; k += 2) if (_xs[k + 1] - _xs[k] > 0.3) spans.push([_xs[k], _xs[k + 1]]);
     const next = [];
-    if (spans.length === open.length && spans.every((sp, k) => Math.abs(sp[0] - open[k].mx0) < 0.7 && Math.abs(sp[1] - open[k].mx1) < 0.7)) {
+    if (spans.length === open.length && spans.every((sp, k) => Math.abs(sp[0] - open[k].mx0) < 0.45 && Math.abs(sp[1] - open[k].mx1) < 0.45)) {
       spans.forEach((sp, k) => { const o = open[k]; o.z1 = za + dz; o.sx0 += sp[0]; o.sx1 += sp[1]; o.n++; o.mx0 = o.sx0 / o.n; o.mx1 = o.sx1 / o.n; next.push(o); });
     } else {
       for (const o of open) out.push(o);

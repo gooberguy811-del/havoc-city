@@ -83,8 +83,8 @@ function updateFlare(dt) {
 }
 function renderScene() {
   if (AC.view) { acRender(); return; }   // the gunship's thermal sight
-  const useBloom = POST.composer && settings.quality !== 'low' && settings.bloom !== 'off';
-  if (!useBloom) { if (settings.quality !== 'low' && settings.bloom !== 'off' && !POST.composer) loadPost(); renderer.render(scene, camera); return; }
+  const want = settings.quality !== 'low' && settings.bloom !== 'off' && !saving(), useBloom = POST.composer && want;   // the glow is a few extra full-screen passes: not on battery saver
+  if (!useBloom) { if (want && !POST.composer) loadPost(); renderer.render(scene, camera); return; }
   const w = Math.max(2, VW || window.innerWidth), h = Math.max(2, VH || window.innerHeight);
   if (POST.size[0] !== w || POST.size[1] !== h || POST.pr !== renderer.getPixelRatio()) { POST.size = [w, h]; POST.pr = renderer.getPixelRatio(); POST.composer.setPixelRatio(POST.pr); POST.composer.setSize(w, h); }
   POST.composer.render();
@@ -116,7 +116,7 @@ function updateGfx(dt) {
   m.material.color.set(ENV.cloudCol); m.material.opacity = Math.min(1, ENV.cloudOp) * hi;   // colour and cover come from the time of day and the weather
   m.position.y = 420;
   // and push the fog back with altitude so the city stays visible below you
-  if (scene.fog) { const Q = QUALITY[settings.quality], alt = Math.max(0, camY - 35), fm = ENV.fogMul, far = Math.min(1450, Q.fog * fm + alt * 3.4); if (Math.abs(scene.fog.far - far) > 1) { scene.fog.far = far; scene.fog.near = Q.fog * 0.22 * fm + alt * 1.2; for (const pm of ptMats) { pm.uniforms.uFogNear.value = scene.fog.near; pm.uniforms.uFogFar.value = scene.fog.far; } } }
+  if (scene.fog) { const Q = qual(), alt = Math.max(0, camY - 35), fm = ENV.fogMul, far = Math.min(1450, Q.fog * fm + alt * 3.4); if (Math.abs(scene.fog.far - far) > 1) { scene.fog.far = far; scene.fog.near = Q.fog * 0.22 * fm + alt * 1.2; for (const pm of ptMats) { pm.uniforms.uFogNear.value = scene.fog.near; pm.uniforms.uFogFar.value = scene.fog.far; } } }
   m.visible = settings.quality !== 'low' && m.material.opacity > 0.01;
   updateFlare(dt);
   const v = $('#vignette'); if (v) { const on = APP.mode === 'game'; if (v.hidden === on) v.hidden = !on; }

@@ -224,7 +224,7 @@ function questMinimap(g, toS, size, R) {
   }
 }
 function questBigMap(badge, toS, s, w, h) {
-  if (W.big && s <= 0.03) return;
+  if (W.big && s / BM.dpr <= 0.03) return;
   for (const b of QST.boards) { const [x, y] = toS(b.x, b.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; badge(b.x, b.z, '!', '#ffb21e', { t: 'qboard' }); }
 }
 function initQuests() {
