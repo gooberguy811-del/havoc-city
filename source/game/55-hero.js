@@ -214,8 +214,8 @@ function heroUpdate(dt) {
   if (swim) HERO.chute = null;
   const target = HERO.chute ? (HERO.chute.free ? (fwd > 0 ? 14 : 4) : fwd > 0 ? 8 : fwd < 0 ? 2.5 : 5) : swim ? (fwd > 0 ? (sprint ? 2.8 : 1.8) : fwd < 0 ? -1 : 0) : fwd > 0 ? (sprint ? 6.4 : 2.6) * (HERO.rushT > GT ? 1.4 : 1) : fwd < 0 ? -1.8 : 0;
   p.sp = lerp(p.sp, HERO.rbx ? target * Math.max(0.35, rbxMag) : target, damp(swim ? 4 : 9, dt));
-  if (MELEE.held) p.sp = clamp(p.sp, -1.2, 1.7); else if (MELEE.act && MELEE.act !== 'fly') p.sp *= Math.exp(-4 * dt);   // you slow up to throw a punch
-  const mvH = HERO.rbx && HERO.mvYaw !== undefined ? HERO.mvYaw : p.h;
+  if (MELEE.held) p.sp = clamp(p.sp, -1.2, 1.7); else if (MELEE.lunge) p.sp = Math.max(p.sp, 8.5); else if (MELEE.act && MELEE.act !== 'fly') p.sp *= Math.exp(-4 * dt);   // you slow up to throw a punch (and dive in for a grab)
+  const lunging = !!MELEE.lunge || MELEE.act === 'fly', mvH = HERO.rbx && HERO.mvYaw !== undefined && !lunging ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;
   const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
   if (I.jump && !swim && !MELEE.held && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;

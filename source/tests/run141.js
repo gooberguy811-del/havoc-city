@@ -125,6 +125,27 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
       ok(!R.p2fall && !R.p2seen && R.p2gone, 'a wreck behind the camera is cleared as soon as it is 25 s old');
     }
     await page.evaluate(() => window.__havoc.togglePause(false));
+    // a wreck folds its gear and lies on its belly; one lying on a roof drops again when the roof goes
+    {
+      const RF = await page.evaluate(() => {
+        const H = window.__havoc, W = H.getW(), o = window.__open(16); if (!o) return { none: true };
+        const b = { x0: o.x - 12, z0: o.z - 12, x1: o.x + 12, z1: o.z + 12, h: o.g + 14, kind: 'b' }; W.boxes.push(b); W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);   // a plain block (a voxel one would be blown apart by the crash)
+        const L = [b], x = o.x, z = o.z, pl = new H.Plane({ type: 'bizjet', x, z, yaw: 0.3, col: '#f2f2f2', trim: '#c8352b' }); H.PLANES.list.push(pl);
+        pl.y = b.h; pl.ground = true; pl.sync(); H.crashPlane(pl, null, false); pl.sync();
+        window.__rp = pl; window.__rb = L;
+        return { roof: +b.h.toFixed(1), g: +H.heightAt(x, z).toFixed(1), y: +pl.y.toFixed(1), fall: !!pl.fall, belly: +(pl.belly || 0).toFixed(2), drop: +(pl.y - pl.m.root.position.y).toFixed(2), gear: pl.m.gear ? pl.m.gear.visible : null };
+      });
+      console.log('  roof wreck', JSON.stringify(RF));
+      if (RF.none) ok(false, 'no roof found for the roof-wreck test');
+      else {
+        ok(!RF.fall && Math.abs(RF.y - RF.roof) < 0.2 && RF.gear === false && RF.belly > 0.2 && Math.abs(RF.drop - RF.belly) < 0.01, `a wreck on a roof stays on it, gear folded, lying on its belly (${RF.belly} m lower)`);
+        await page.evaluate(() => { for (const q of window.__rb) q.gone = true; });
+        { const g0 = await page.evaluate(() => window.__havoc.gt()), t = Date.now(); while (Date.now() - t < 30000 && await page.evaluate(() => window.__havoc.gt()) - g0 < 4) await sleep(60); }
+        const RF2 = await page.evaluate(() => { const H = window.__havoc, pl = window.__rp; return { y: +pl.y.toFixed(1), g: +H.heightAt(pl.x, pl.z).toFixed(1), fall: !!pl.fall }; });
+        await page.evaluate(() => { for (const q of window.__rb) q.gone = false; window.__rp.remove(); });
+        ok(!RF2.fall && Math.abs(RF2.y - RF2.g) < 0.3, `when the roof under it goes, it falls to the ground (${RF.roof} m → ${RF2.y} m)`);
+      }
+    }
   }
   // ---------- god mode: bottomless nitro and thruster air ----------
   if (ONLY.includes('god')) {
@@ -249,6 +270,15 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
     await key('KeyF', 100); await sleep(300);
     const f1 = await Q(f, '({ held: H.MELEE.held === q, flee: q.state === "flee", onFoot: H.G.onFoot })');
     ok(f0 && !f1.held && f1.flee && f1.onFoot, 'F lets them go (rather than getting into a car), and they run for it');
+    // a few steps off, G lunges in and grabs them; with nobody about, it says why nothing happened
+    { await setup(); const c3 = await put(3.2, false);
+      await key('KeyG', 100); await gwait(0.9);
+      const l0 = await Q(c3, '({ held: H.MELEE.held === q, d: Math.hypot(q.x - p.x, q.z - p.z) })');
+      await key('KeyF'); await gwait(0.3);
+      await page.evaluate(() => { const H = window.__havoc, p = H.HERO.p; for (const q of H.PED.list) if (q.active && !q.isHero && Math.hypot(q.x - p.x, q.z - p.z) < 6) q.x += 30; H.MELEE.hintT = -99; });
+      await key('KeyG', 100); await gwait(0.2);
+      const hint = await page.evaluate(() => [...document.querySelectorAll('#feed > *')].some(e => /Nobody in reach/.test(e.textContent)));
+      ok(l0.held && l0.d < 0.8 && hint, `G lunges at someone 3.2 m away and grabs them (${l0.d.toFixed(2)} m); with nobody near it says so`); }
     // poses keep their bones the right length (the real-people skeletons follow the points)
     await setup(); const g = await put(1.0, false);
     await key('KeyG', 100); await sleep(150);

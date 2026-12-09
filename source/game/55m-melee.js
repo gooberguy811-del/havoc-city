@@ -2,12 +2,13 @@
 //  HAND TO HAND (on foot, fists out: no gun, no dynamite, no pug)
 //  Q / click   punch: a jab, a cross, then an uppercut that puts them on the floor. Running, it's a flying punch.
 //              Someone already down gets a stomp.
-//  G           grab whoever's in front of you (from behind, it's straight into a chokehold). Holding them:
+//  G           grab whoever's in front of you (a few steps off, you lunge at them; from behind, it's straight into a
+//              chokehold). Holding them:
 //              Q knees them · tap G throws them (running throws harder) · hold G chokes them out · F / E lets go.
 //  Hit people stagger; some of them put their fists up and fight back, and cops always do. Someone thrown
 //  knocks over whoever they land on. Kids at the schools are never in reach: they're not in the people list.
 // =====================================================================
-const MELEE = { held: null, rear: false, holdT: 0, act: null, t: 0, hit: false, combo: 0, endT: -9, queue: false, gT: 0, gWas: false, gGrab: false, skipG: false, choking: false, choke: 0, guardT: -9, thrown: [], tipped: false };
+const MELEE = { held: null, rear: false, holdT: 0, act: null, t: 0, hit: false, combo: 0, endT: -9, queue: false, gT: 0, gWas: false, gGrab: false, skipG: false, choking: false, choke: 0, guardT: -9, thrown: [], tipped: false, lunge: null, hintT: -9 };
 const ML_MOVES = {
   jab: { dur: 0.26, at: 0.45, dmg: 8, push: 0.2, reach: 1.7 },   // the three of them floor someone; it takes the boot (or a second go) to finish them
   cross: { dur: 0.32, at: 0.5, dmg: 10, push: 0.3, reach: 1.75 },
@@ -89,8 +90,16 @@ function meleeReact(q) {
 }
 // ---------- grabbing ----------
 function meleeGrab() {
-  const p = HERO.p, q = mlTarget(1.45, false, 0.45);
-  if (!q || !mlGrabbable(q)) { if (q && q.remote) feed("You can't grab another player", 'blue'); return false; }
+  const q = mlTarget(1.6, false, 0.35);
+  if (q && mlGrabbable(q)) return meleeGrabQ(q);
+  const far = q || mlTarget(4.2, false, 0.5);   // a few steps off: you lunge at them, hands out
+  if (far && !q && mlGrabbable(far)) { MELEE.lunge = { q: far, t: 0 }; HERO.p.h = Math.atan2(far.x - HERO.p.x, far.z - HERO.p.z); return true; }
+  if (far && far.remote) feed("You can't grab another player", 'blue');
+  else if (GT - MELEE.hintT > 4) { MELEE.hintT = GT; feed(far ? "You can't grab them" : `Nobody in reach: get up close to someone, then ${APP.touch ? 'GRAB' : 'G'}`, 'blue'); }
+  return false;
+}
+function meleeGrabQ(q) {
+  const p = HERO.p; MELEE.lunge = null;
   if (ARMS.cur) selectWeapon(0);
   const behind = Math.cos(wrapA(q.h - p.h)) > 0.45;   // they had their back to you: straight into a chokehold
   MELEE.held = q; MELEE.rear = behind; MELEE.holdT = 0; MELEE.choke = 0; MELEE.choking = false; MELEE.act = null;
@@ -144,11 +153,16 @@ function meleeUpdate(dt) {
   meleeThrown();
   if (q && !meleeHoldOk(q)) meleeRelease(false);
   if (I.grab && !MELEE.gWas && ARMS.cur && gunsOn() && !PUG.held && !INV.tool) selectWeapon(0);   // reaching for someone puts the gun away
-  if (!mlFists()) { if (MELEE.held) meleeRelease(false); MELEE.act = null; MELEE.gWas = false; MELEE.choking = false; return; }
+  if (!mlFists()) { if (MELEE.held) meleeRelease(false); MELEE.act = null; MELEE.gWas = false; MELEE.choking = false; MELEE.lunge = null; return; }
   // the grab key: a tap grabs (or, holding someone, throws them); held, it chokes them
   const g = !!I.grab;
   if (g && !MELEE.gWas) { MELEE.gT = 0; MELEE.gGrab = false; if (!MELEE.held && !MELEE.act) MELEE.gGrab = meleeGrab(); }
   if (g) MELEE.gT += dt;
+  if (MELEE.lunge) {   // the lunge: on at them until they're in your hands (or it's missed)
+    const Lg = MELEE.lunge, t = Lg.q; Lg.t += dt;
+    if (MELEE.held || MELEE.act || !mlGrabbable(t) || Lg.t > 0.7) MELEE.lunge = null;
+    else { const d = Math.hypot(t.x - p.x, t.z - p.z); p.h = Math.atan2(t.x - p.x, t.z - p.z); if (d < 1.35) meleeGrabQ(t); }   // (the speed is in heroUpdate)
+  }
   if (MELEE.held) {
     MELEE.holdT += dt;
     if (g && MELEE.gT > 0.28 && !MELEE.act) { if (!MELEE.choking) { MELEE.choking = true; MELEE.rear = true; } }
@@ -256,7 +270,7 @@ function mlLean(L, f, tw) {
 }
 function meleeHeroPose(p) {
   const act = MELEE.act, held = MELEE.held;
-  if (!act && !held && GT > MELEE.guardT) return false;
+  if (!act && !held && !MELEE.lunge && GT > MELEE.guardT) return false;
   const L = mlLocal(p), M = act ? ML_MOVES[act] : null, f = act ? MELEE.t / M.dur : 0;
   if (held && MELEE.rear) {   // chokehold: right forearm across their throat, left hand pushing their head into it
     const k = MELEE.choking ? 1 : 0.6; mlLean(L, -0.06 * k, 0);
@@ -266,6 +280,8 @@ function meleeHeroPose(p) {
     if (th) { const w = th < 0.5 ? th / 0.5 : 1, r = th < 0.5 ? 0 : (th - 0.5) / 0.5; mlLean(L, 0.1 * w - 0.25 * r, 0.6 * w); mlArm(L, 1, mlMix([0.17, y, 0.42], [0.14, 1.6, 0.62], r)); mlArm(L, -1, mlMix([-0.17, y, 0.42], [-0.12, 1.6, 0.66], r)); }
     else { mlLean(L, 0.05 + 0.12 * kn, 0); mlArm(L, 1, [0.17, y, 0.44]); mlArm(L, -1, [-0.17, y, 0.44]); }
     if (kn) { const T = [-0.1, 0.62 + 0.34 * kn, 0.12 + 0.32 * kn]; mlLeg(L, -1, T); }
+  } else if (MELEE.lunge && !act) {   // lunging in, both hands out for them
+    const e = clamp(MELEE.lunge.t / 0.15, 0, 1); mlLean(L, 0.18 * e, e); mlArm(L, 1, mlMix(G_L, [0.2, 1.32, 0.64], e)); mlArm(L, -1, mlMix(G_R, [-0.2, 1.32, 0.64], e));
   } else if (act === 'stomp') {   // knee up, then the heel comes down
     const up = f < 0.45 ? f / 0.45 : 0, dn = f < 0.45 ? 0 : f < 0.7 ? (f - 0.45) / 0.25 : 1, back = f > 0.75 ? (f - 0.75) / 0.25 : 0;
     const T = f < 0.45 ? mlMix(L[14], [-0.12, 0.55, 0.36], up) : mlMix(mlMix([-0.12, 0.55, 0.36], [-0.12, 0.06, 0.46], dn), L[14], back);

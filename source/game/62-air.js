@@ -125,7 +125,7 @@ function buildPlaneModel(type, col, trim) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const add = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; o.receiveShadow = true; body.add(o); return o; };
   const cyl = (r0, r1, len, seg, tipFwd) => { const g = new THREE.CylinderGeometry(r0, r1, len, seg || 12); g.rotateX(tipFwd ? Math.PI / 2 : -Math.PI / 2); return g; };
-  const wheel = (x, y, z, r) => { const g = new THREE.CylinderGeometry(r, r, 0.2, 12); g.rotateZ(Math.PI / 2); add(g, M.tyre, x, y, z); add(new THREE.BoxGeometry(0.08, y + 0.7, 0.12), M.metal, x, y + (y + 0.7) / 2 - 0.05, z); };
+  const wheel = (x, y, z, r) => { const g = new THREE.CylinderGeometry(r, r, 0.2, 12); g.rotateZ(Math.PI / 2); add(g, M.tyre, x, y, z).userData.gear = true; add(new THREE.BoxGeometry(0.08, y + 0.7, 0.12), M.metal, x, y + (y + 0.7) / 2 - 0.05, z).userData.gear = true; };
   let prop = null, flame = null;
   if (type === 'sparrow') {
     add(new THREE.BoxGeometry(1.3, 1.35, 3.0), paint, 0, 1.55, 0.6);
@@ -171,8 +171,8 @@ class Plane {
     this.m = buildPlaneModel(spot.type, spot.col, spot.trim); scene.add(this.m.root); this.sync();
   }
   sync() {
-    const r = this.m.root; r.position.set(this.x, this.y, this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
-    if (this.m.gear) this.m.gear.visible = this.ground || this.wreck || this.y - heightAt(this.x, this.z) < 35;   // airliners fold their gear away once they're up
+    const r = this.m.root; r.position.set(this.x, this.y - (this.wreck ? this.belly || 0 : 0), this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');   // a wreck lies on its belly, gear folded
+    if (this.m.gear) this.m.gear.visible = !this.wreck && (this.ground || this.y - heightAt(this.x, this.z) < 35);   // airliners fold their gear away once they're up
     this.h = this.yaw; this.vx = this.V.x; this.vz = this.V.z; this.vy = this.V.y; this.speed = this.V.length(); this.vf = this.speed;
   }
   remove() { scene.remove(this.m.root); this.m.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const i = PLANES.list.indexOf(this); if (i >= 0) PLANES.list.splice(i, 1); }
@@ -317,14 +317,27 @@ const _wbB = new THREE.Box3(), _wbM = new THREE.Matrix4(), _wbV = new THREE.Vect
 function planeLocalBox(pl) {
   if (pl._bb) return pl._bb;
   const root = pl.m.root, B = new THREE.Box3(); root.updateMatrixWorld(true); _wbM.copy(root.matrixWorld).invert();
-  root.traverse(o => {   // from the points themselves: a model's stored box can be padded out (so it's never culled too early)
-    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+  root.traverse(o => {   // from the points themselves (a model's stored box can be padded out, so it's never culled too early), wheels left out
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.gear) return;
+    for (let q = o; q; q = q.parent) if (q === pl.m.gear) return;
     _wbP.multiplyMatrices(_wbM, o.matrixWorld); const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 3000));
     for (let i = 0; i < a.count; i += st) B.expandByPoint(_wbV.fromBufferAttribute(a, i).applyMatrix4(_wbP));
   });
   if (B.isEmpty()) B.set(new THREE.Vector3(-pl.def.span / 2, 0, -pl.def.len / 2), new THREE.Vector3(pl.def.span / 2, 3, pl.def.len / 2));
   return (pl._bb = B);
 }
+// how far the belly sits above the wheels (the gear folds when it's wrecked), and how far over a wreck can lie without a wing in the ground
+function planeBelly(pl) {
+  const root = pl.m.root, gear = pl.m.gear; let lo = Infinity; root.updateMatrixWorld(true); _wbM.copy(root.matrixWorld).invert();
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.gear) return;
+    for (let q = o; q; q = q.parent) if (q === gear) return;
+    _wbP.multiplyMatrices(_wbM, o.matrixWorld); const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 2000));
+    for (let i = 0; i < a.count; i += st) lo = Math.min(lo, _wbV.fromBufferAttribute(a, i).applyMatrix4(_wbP).y);
+  });
+  return Number.isFinite(lo) ? clamp(lo, 0, 6) : 0;
+}
+function planeRest(pl) { const b = (pl.belly || 0) * 0.9 + 0.35; return [Math.min(0.5, Math.atan2(b, pl.def.span / 2)), Math.min(0.25, Math.atan2(b, pl.def.len / 2))]; }
 // fold the metal in round a world point, pushed along a direction (unit), by an impact speed e (m/s)
 function planeCrumple(pl, wx, wy, wz, dx, dy, dz, e) {
   const D = pl.def, R = clamp(D.len * 0.16 + e * 0.04, 1.4, 9), depth = clamp(e * 0.035, 0.25, Math.max(0.8, D.len * 0.11));
@@ -351,7 +364,7 @@ function planeCrumpleToward(pl, dx, dy, dz, e) {
   const B = planeLocalBox(pl), c = Math.cos(pl.yaw), s = Math.sin(pl.yaw);
   const lx = dx * c - dz * s, lz = dx * s + dz * c, hx = (B.max.x - B.min.x) / 2, hy = (B.max.y - B.min.y) / 2, hz = (B.max.z - B.min.z) / 2;
   const px = (B.max.x + B.min.x) / 2 + lx * hx, py = (B.max.y + B.min.y) / 2 + dy * hy, pz = (B.max.z + B.min.z) / 2 + lz * hz;
-  const w = (x, y, z, k, ddx, ddy, ddz) => planeCrumple(pl, pl.x + x * c + z * s, pl.y + y, pl.z - x * s + z * c, ddx, ddy, ddz, e * k);
+  const by = pl.y - (pl.wreck ? pl.belly || 0 : 0), w = (x, y, z, k, ddx, ddy, ddz) => planeCrumple(pl, pl.x + x * c + z * s, by + y, pl.z - x * s + z * c, ddx, ddy, ddz, e * k);
   w(px, py, pz, 1, dx, dy, dz);
   for (let k = 0; k < 2; k++) { const side = Math.random() < 0.5 ? -1 : 1; w(side * hx * rand(0.6, 0.95), (B.max.y + B.min.y) / 2, (B.max.z + B.min.z) / 2 + rand(-0.3, 0.3) * hz, 0.45, 0, -0.7, -0.7); }
 }
@@ -372,7 +385,7 @@ function planeWreckFall(pl, dt) {
   const water = W.waters && waterAt(pl.x, pl.z), g = water ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
   if (pl.y > g) return;
   const imp = -V.y; pl.y = g; pl.fall = false; pl.ground = true; pl.wreckT = GT;
-  pl.roll = clamp(wrapA(pl.roll), -0.5, 0.5); pl.pitch = clamp(pl.pitch, -0.25, 0.2);   // it ends up lying on its belly, folded
+  const [rl, pm] = planeRest(pl); pl.roll = clamp(wrapA(pl.roll), -rl, rl); pl.pitch = clamp(pl.pitch, -pm, pm * 0.8);   // it ends up lying on its belly, folded
   if (water) { splash(pl.x, pl.z, 12); SFX.splashBig(0.8); pl.sinkT = 0; V.set(0, 0, 0); return; }
   if (imp > 4) planeCrumpleToward(pl, V.x / imp * 0.3, -1, V.z / imp * 0.3, imp);
   V.set(0, 0, 0);
@@ -396,7 +409,8 @@ function damagePlanesAt(x, y, z, R, power, src) {
 function crashPlane(pl, src, water, hit) {
   if (pl.wreck) return;
   if (godPlaneSafe(pl)) { godPlaneSave(pl, water); return; }   // god mode, plane damage off
-  pl.wreck = true; pl.dead = true; pl.T = 0; const V = pl.V, s = V.length();
+  pl.belly = planeBelly(pl); pl.wreck = true; pl.dead = true; pl.T = 0; const V = pl.V, s = V.length();
+  pl.m.root.traverse(o => { if (o.userData.gear) o.visible = false; }); if (pl.m.gear) pl.m.gear.visible = false;   // the gear folds under it
   const pilot = pl === G.plane;
   if (water) { splash(pl.x, pl.z, 14); SFX.splashBig(1); pl.sinkT = 0; }
   else {
@@ -412,7 +426,7 @@ function crashPlane(pl, src, water, hit) {
     V.y = Math.min(V.y * 0.4, 2); pl.ground = false; pl.fall = true;
     pl.spinR = rand(-1.6, 1.6); pl.spinP = rand(-0.7, 0.3); pl.spinY = rand(-0.5, 0.5);
   } else {
-    V.set(0, 0, 0); pl.roll = rand(-0.4, 0.4); pl.pitch = rand(-0.15, 0.1);
+    const [rl, pm] = planeRest(pl); V.set(0, 0, 0); pl.roll = rand(-rl, rl); pl.pitch = rand(-pm, pm * 0.6);
     if (!water) for (let k = 0; k < 4; k++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(25, 45));
   }
   if (pilot) { if (godOn()) GOD.ejectPl = pl; else playerDown('wasted', water ? 'You ditched the plane in the water' : 'You crashed the plane'); }
@@ -570,6 +584,10 @@ function updatePlanes(dt) {
       else if (pl.goneT != null) { pl.goneT += dt; pl.y -= dt * 0.9; if (pl.goneT > 3) pl.despawn = true; }   // sinks out of sight, then it's gone
       else {
         if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
+        if ((pl.chkT = (pl.chkT || 0) + dt) > 0.2) {   // what it's lying on went (a floor, a roof, a building coming down): it falls again
+          pl.chkT = 0; const g = W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+          if (pl.y > g + 0.4) { pl.fall = true; pl.ground = false; pl.V.set(0, 0, 0); pl.spinR = rand(-0.5, 0.5); pl.spinP = rand(-0.3, 0.2); pl.spinY = rand(-0.2, 0.2); }
+        }
         const age = GT - pl.wreckT;   // a wreck burns out and is cleared away: at once when you're not looking, after a minute anyway
         if (pl !== G.plane && age > 25 && (age > 60 || !planeSeen(pl))) { if (planeSeen(pl)) pl.goneT = 0; else pl.despawn = true; }
       }
