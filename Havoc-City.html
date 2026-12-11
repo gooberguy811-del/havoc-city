@@ -190,7 +190,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 .godHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .godHead h2{margin:0;color:#ffd84a}
 .godHead .btn{font-size:16px;padding:9px 16px 8px}
-.godSws{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.godSws{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .godSw{text-align:left;background:var(--slab-2);border:1px solid var(--line);border-radius:4px;padding:8px 10px 9px;display:flex;flex-direction:column;gap:2px;color:var(--text);font:inherit;cursor:pointer}
 .godSw i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--muted)}
 .godSw b{font-size:15px}
@@ -485,6 +485,10 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 @keyframes stallblink{50%{opacity:.3}}
 #netchip{margin-top:4px;align-self:flex-end;font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--muted);background:var(--slab);border-radius:999px;padding:3px 10px 3px 20px;position:relative;white-space:nowrap}
 #netchip::before{content:"";position:absolute;left:8px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--muted)}
+#updbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;max-width:min(480px,calc(100vw - 32px));padding:6px 6px 6px 12px;border-radius:12px;background:var(--slab);color:var(--text);font-size:13px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.45);border:1px solid var(--sodium);pointer-events:auto}
+#updbar[hidden]{display:none}
+#updbar button{flex:none;font:inherit;font-weight:700;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;background:var(--sodium);color:#111}
+#updbar button.x{background:transparent;color:var(--muted);padding:6px 8px;font-size:16px}
 #netchip.live{color:var(--text)}#netchip.live::before{background:#47d18c;box-shadow:0 0 6px #47d18c}
 #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ntag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;background:rgba(12,14,19,.72);border-radius:999px;padding:2px 9px 2px 6px;font-size:13px;font-weight:700;white-space:nowrap;will-change:transform}
@@ -650,7 +654,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="xhair" hidden></div>
     <div id="hookret" hidden><i></i></div>
     <div id="fps" hidden></div>
-    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>Y</kbd> quests · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>F1</kbd> God menu (God mode) · <kbd>Esc</kbd> pause</div>
+    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use/punch · <kbd>G</kbd> grab (tap: throw, hold: choke) · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>Y</kbd> quests · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>F1</kbd> God menu (God mode) · <kbd>Esc</kbd> pause</div>
     <button id="pauseBtn" aria-label="Pause">II</button>
   </div>
   <div id="mbanner" hidden><h2 id="mbTitle"></h2><p id="mbSub"></p></div>
@@ -822,6 +826,9 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 //  CORE: utilities, settings, renderer, textures, shared materials, FX
 // =====================================================================
 const TAU = Math.PI * 2;
+// the release number: release.py writes it in place of the placeholder (0 in a test build). Players on different
+// releases warn each other in a shared room, and the website checks version.json for a newer one.
+const GAME_VER = parseInt('54', 10) || 0;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -838,7 +845,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 };
 
-const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
+const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', potato: 'off', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godNitro: 'on', godAir: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
 const settings = Object.assign({}, SETTINGS_DEF, store.get('havoc.settings', {}));
 const CAR_DEF = { body: 'viper', paint: '#d22f3c', finish: 'gloss', stripes: false, stripe: '#f4f4f4', rim: 'sport', rimColor: '#c9ccd2', wheel: 'm', spoiler: 'none', neon: 'off', tint: 1, height: 'stock', plate: 'HAVOC', engine: 2, handling: 2, brakes: 2, armor: 1, nitro: true };
 const carCfg = Object.assign({}, CAR_DEF, store.get('havoc.car', {}));
@@ -1208,7 +1215,8 @@ const DECALS = {
   max: 260, i: 0, mesh: null, grow: [],
   init() {
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: TEX.splat, transparent: true, depthWrite: false, roughness: 0.25, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: TEX.splat, transparent: true, depthWrite: false, roughness: POT.on ? 0.6 : 0.25, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'decal';   // (no potato skin on the butter)
     this.mesh = new THREE.InstancedMesh(geo, mat, this.max); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; this.mesh.receiveShadow = true;
     for (let k = 0; k < this.max; k++) { this.mesh.setMatrixAt(k, _zeroM); this.mesh.setColorAt(k, C('#5a0408')); }
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1220,7 +1228,7 @@ const DECALS = {
   },
   splat(x, z, size, kind, growTo, y, rate) {
     const idx = this.i++ % this.max;
-    const col = kind === 1 ? C(pick(['#121110', '#1a1714'])) : C(pick(['#5c0309', '#6e050c', '#4a0206', '#7a0a10']));
+    const col = kind === 1 ? C(pick(['#121110', '#1a1714'])) : POT.on ? C(pick(['#f0b41c', '#e6a210', '#f5c535', '#dc960c'])) : C(pick(['#5c0309', '#6e050c', '#4a0206', '#7a0a10']));   // potato mode: butter
     this.mesh.setColorAt(idx, col); this.mesh.instanceColor.needsUpdate = true;
     const rot = Math.random() * TAU;
     this.grow = this.grow.filter(g => g.idx !== idx);
@@ -7213,7 +7221,8 @@ class Vehicle {
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
     // the nose must clear the ground ahead and the tail the ground behind (tan of the nose-up angle between lo and hi):
     // over a crest the car keeps the pitch it had, in a dip the body rides up, and it never sinks into a ramp
-    const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
+    const up = this.y > heightAt(this.x, this.z) + 0.3, gAt = up ? (x, z) => surfAt(x, z, this.y) : heightAt;   // up on a roof, a container or a crate: its top is the ground under the wheels
+    const hf = gAt(this.x + fx * hb, this.z + fz * hb), hr = gAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
     let pt, lift = 0;
     if (upright) pt = -Math.atan(clamp(lo <= hi ? clamp(Math.tan(-this.pitch), lo, hi) : (lo + hi) / 2, -4, 4));
     else if (this.tumble || this.flipped) pt = 0;
@@ -7230,7 +7239,7 @@ class Vehicle {
     let bk = 0;
     let blo = -1e9, bhi = 1e9;
     if (upright && !this.bike) {   // same rule side to side
-      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = heightAt(this.x - rx * tr, this.z - rz * tr), hR = heightAt(this.x + rx * tr, this.z + rz * tr);
+      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = gAt(this.x - rx * tr, this.z - rz * tr), hR = gAt(this.x + rx * tr, this.z + rz * tr);
       blo = (hl - this.y) / tr; bhi = (this.y - hR) / tr;
       let t; if (blo <= bhi) t = clamp(Math.tan(this.bank || 0), blo, bhi); else { t = (blo + bhi) / 2; lift = Math.max(lift, (blo - bhi) / 2 * tr); }
       bk = Math.atan(clamp(t, -4, 4));
@@ -7239,7 +7248,7 @@ class Vehicle {
     if (blo <= bhi && bhi < 1e8) this.bank = Math.atan(clamp(Math.tan(this.bank), Math.max(blo, -4), Math.min(bhi, 4)));
     if (W.slope && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
       const tp = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3)), tb = Math.tan(this.bank || 0), tr = this.bike ? 0.05 : (this.trk || 0.8), rx = -fz, rz = fx;
-      for (const a of [1, -1]) for (const b of [1, -1]) { const need = heightAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
+      for (const a of [1, -1]) for (const b of [1, -1]) { const need = gAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
     }
     this.lift = dt ? Math.max(lift, lerp(this.lift || 0, lift, damp(12, dt))) : lift;
     // the body turns about a point hc above the ground, which would drop it into a slope by hc (1 / cos - 1): put that back
@@ -7285,6 +7294,14 @@ function vehGround(v) {
   if (v.y < g + 0.3) return g;   // on the street: nothing to look for
   let h = g; W.boxGrid.query(v.x - 0.2, v.z - 0.2, v.x + 0.2, v.z + 0.2, _vgb);
   for (const b of _vgb) if (!b.gone && b.h > h && b.h <= v.y + 0.6 && v.x > b.x0 && v.x < b.x1 && v.z > b.z0 && v.z < b.z1) { h = b.h; _vRoofB = b; }
+  return h;
+}
+// the height of whatever is under one wheel of a car riding at height y: the ground, or a box top it could be standing on
+const _vsb = [];
+function surfAt(x, z, y) {
+  const g = heightAt(x, z); if (y < g + 0.3) return g;
+  let h = g; W.boxGrid.query(x - 0.05, z - 0.05, x + 0.05, z + 0.05, _vsb);
+  for (const b of _vsb) if (!b.gone && b.h > h && b.h <= y + 0.6 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) h = b.h;
   return h;
 }
 // a car coming down hard on a building goes through the roof (and the floors under it, while it's still falling fast enough)
@@ -7369,8 +7386,9 @@ function stepVehicle(v, dt) {
     if (v.x < B.x0 + m) { v.x = B.x0 + m; v.vx = Math.max(0, v.vx); } else if (v.x > B.x1 - m) { v.x = B.x1 - m; v.vx = Math.min(0, v.vx); }
     if (v.z < B.z0 + m) { v.z = B.z0 + m; v.vz = Math.max(0, v.vz); } else if (v.z > B.z1 - m) { v.z = B.z1 - m; v.vz = Math.min(0, v.vz); }
   }
-  if (v.boosting) v.nitro = Math.max(0, v.nitro - dt * 0.3); else v.nitro = Math.min(1, v.nitro + dt * 0.06);
-  if (TB && TB.thrusters) { if (v.jetOn) v.air = Math.max(0, v.air - dt * 0.2); else if (v.onGround) v.air = Math.min(1, v.air + dt * 0.14); }   // about 5 s of thrust; the compressor refills it on the ground
+  const gF = v === G.player && godOn();   // god mode: nitro and thruster air can be bottomless
+  if (gF && settings.godNitro !== 'off') v.nitro = 1; else if (v.boosting) v.nitro = Math.max(0, v.nitro - dt * 0.3); else v.nitro = Math.min(1, v.nitro + dt * 0.06);
+  if (TB && TB.thrusters) { if (gF && settings.godAir !== 'off') v.air = 1; else if (v.jetOn) v.air = Math.max(0, v.air - dt * 0.2); else if (v.onGround) v.air = Math.min(1, v.air + dt * 0.14); }   // about 5 s of thrust; the compressor refills it on the ground
   const gh = vehGround(v), roofB = _vRoofB;   // rooftops, containers and crates hold a car up too
   if (v.tumble) {
     v.y += v.vy * dt;
@@ -8387,7 +8405,7 @@ const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#a86f4c', '#8a5536', '#5e3a24'];
 const SHIRT = ['#d94848', '#3b6fd9', '#f2f2f2', '#2b2b2b', '#3fa66a', '#f0c23b', '#8e5bd6', '#e5793b', '#4fc1d9', '#c74d8a', '#6b7a8f', '#b9a27a', '#1f4f8a', '#a8323a'];
 const PANTS = ['#2a3550', '#1f1f22', '#5a4632', '#7a7f88', '#3d4a3a', '#c9b99a', '#334a6e'];
 const HAIR = ['#1b1410', '#3a2414', '#6b4423', '#c9a25a', '#8c8c8c', '#2b1d14', '#a0522d'];
-const RSTEP = 1 / 60, RGRAV = 15;
+const RSTEP = 1 / 60, RGRAV = 15, PED_FALL_KILL = 19;   // m/s down on landing that a person doesn't get up from (a splat is SPLAT_V, 55s-splat.js)
 
 // rounded body parts: capsule limbs, a tapered torso, an oval head with a face, a hair cap
 function capsuleGeo(rBot, rTop, h, seg) {   // along y, centred; rBot at -y, rTop at +y
@@ -8455,7 +8473,7 @@ function pedColors(p, look) {   // (dressing someone up in colours puts them in 
 }
 const LOOKS = { accountant: { hair: '#8c8c8c', shirt: '#4a4f5a', pants: '#2a2d33' }, clerk: { shirt: '#2f7d5b', pants: '#25272d' }, cop: { hair: '#0d0e12', shirt: '#1d2c4d', pants: '#141a2a' }, partner: { hair: '#1b1410', shirt: '#151518', pants: '#151518' } };
 function initPed(p, x, z, kind) {
-  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
+  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, roofY: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
   const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); pskDress(p, kind); }   // a real person
@@ -8597,16 +8615,64 @@ function pedMove(p, desH, sp, dt, run) {
   p.running = !!run;
   p.phase += p.sp * dt * TAU / (run ? 2.4 : 1.4);
   const hit = pedPushOut(p);
-  p.y = lerp(p.y, heightAt(p.x, p.z), damp(15, dt));
+  const g0 = heightAt(p.x, p.z); let gy = g0;
+  if (p.y > g0 + 0.5 && !p.indoor) {   // up on a roof: stand on it, and off the edge is a long way down
+    gy = Math.max(g0, roofAt(p.x, p.z, p.y));
+    if (p.y > gy + 1.5) { pedFallOff(p); return hit; }
+  }
+  p.y = lerp(p.y, gy, damp(15, dt));
   return hit;
+}
+// roofs: open roof at height y here (the top of a building, at that height, with nothing on it in the way)?
+// Buildings can be one box or (the real Perth ones) many strips side by side, so a roof is a height, not a box.
+const roofHere = (x, z, y) => Math.abs(roofAt(x, z, y) - y) < 0.15 && !pointBlocked(x, z, y);
+// ... with at least m metres of it all round: well back from the edge
+function roofSafe(x, z, y, m) { return roofHere(x, z, y) && roofHere(x + m, z, y) && roofHere(x - m, z, y) && roofHere(x, z + m, y) && roofHere(x, z - m, y); }
+// ... and the whole way there
+function roofPath(x0, z0, x1, z1, y, m) { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0)); for (let i = 1; i <= n; i++) if (!roofSafe(lerp(x0, x1, i / n), lerp(z0, z1, i / n), y, m)) return false; return true; }
+// walked (or ran, or was pushed) off the edge of a roof: they go over, limp, and fall like anyone else would
+function pedFallOff(p) {
+  const sp = Math.max(1.4, Math.abs(p.sp));
+  p.roofY = null; toRagdoll(p, Math.sin(p.h) * sp, Math.cos(p.h) * sp, 0, null);
+  if (!p.cop) SFX.scream(p.x, p.z);
+}
+// someone up on a roof: they wander about up there, keeping back from the edge; frightened, they run (not off it)
+function pedRoofAI(p, dt) {
+  const y = p.roofY;
+  if (Math.abs(p.y - y) > 0.5 || !roofHere(p.x, p.z, y)) { p.roofY = null; return false; }   // the roof went, or they're not on it any more
+  let desH = p.h, sp = 0;
+  if (p.state === 'flee') {
+    p.fleeT -= dt;
+    const h0 = Math.atan2(p.fx, p.fz);
+    for (const da of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, Math.PI]) {   // away from the trouble, but not over the edge
+      const h = h0 + da; if (!roofSafe(p.x + Math.sin(h) * 1.2, p.z + Math.cos(h) * 1.2, y, 0.7)) continue;
+      desH = h; sp = p.run * 0.8; if (da) { p.fx = Math.sin(h); p.fz = Math.cos(h); } break;
+    }
+    if (p.fleeT <= 0) { p.state = 'walk'; p.tx = p.x; p.tz = p.z; p.rwT = GT + rand(1, 3); }
+  } else {
+    p.state = 'walk';
+    const dx = p.tx - p.x, dz = p.tz - p.z;
+    if (p.rwT > GT) sp = 0;   // standing about, taking in the view
+    else if (Math.hypot(dx, dz) < 0.4) {
+      p.rwT = GT + rand(0.5, 4);
+      for (let k = 0; k < 8; k++) { const a = rand(0, TAU), r = rand(2, 7), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (roofPath(p.x, p.z, x, z, y, 1)) { p.tx = x; p.tz = z; break; } }
+    } else if (!roofSafe(p.x + Math.sin(Math.atan2(dx, dz)) * 0.6, p.z + Math.cos(Math.atan2(dx, dz)) * 0.6, y, 0.7)) { p.tx = p.x; p.tz = p.z; }   // that way's the edge after all
+    else { desH = Math.atan2(dx, dz); sp = p.walk; }
+  }
+  pedMove(p, desH, sp, dt, p.state === 'flee');
+  return true;
 }
 function pedAI(p, dt) {
   if (p.remote) return;
+  if (p.held) { meleeHeldAI(p, dt); return; }   // in your grip (55m-melee.js)
+  if (p.stagT > GT && !p.cop) { p.sp = 0; return; }   // reeling from a punch
+  if (p.fight && meleeFightAI(p, dt)) return;   // squaring up to you
   if (p.indoor) { indoorAI(p, dt); return; }   // someone inside a broken-open building (61p-indoor.js)
   if (p.clerk) { clerkAI(p, dt); return; }
   if (p.customer) { customerAI(p, dt); return; }
   if (p.beach && beachAI(p, dt)) return;   // sunbaking, swimming, strolling on the sand (66b-beach.js)
   if (p.cop && copAI(p, dt)) return;
+  if (p.roofY != null && !p.mission && pedRoofAI(p, dt)) return;   // up on a roof
   let desH = p.h, sp = 0;
   if (p.state === 'idle') sp = 0;
   else if (p.state === 'goto') { const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz); if (d > 0.5) { desH = Math.atan2(dx, dz); sp = 3.4; } }
@@ -8693,6 +8759,7 @@ function detach(p, name) {
   const kick = () => rand(-2.5, 2.5);
   for (const i of [ni, ...childOf]) { R.prev[i * 3] -= kick() * RSTEP; R.prev[i * 3 + 1] -= rand(1, 3) * RSTEP; R.prev[i * 3 + 2] -= kick() * RSTEP; }
   R.spurt.push({ i: j, t: 3.5 }, { i: ni, t: 2.5 });
+  if (POT.on) potChunks(R.pos[j * 3], R.pos[j * 3 + 1] - 0.2, R.pos[j * 3 + 2], 3, 0.6);   // potato mode: a few chunks of potato fly off
 }
 function ragTick(p, R) {
   const P = R.pos, Q = R.prev, n = R.n, g = RGRAV * RSTEP * RSTEP;
@@ -8733,6 +8800,7 @@ function ragTick(p, R) {
     }
   }
   if (landY !== null && vyHit < -SPLAT_V && !R.splat) { splatLand(p, landY, -vyHit); if (!p.rag) return; }
+  else if (landY !== null && vyHit < -PED_FALL_KILL && !p.dead && !p.isHero && !p.remote) killPed(p, false);   // a long fall (about 12 m): they don't get up
   // cars pushing the body
   for (const v of VEH.list) {
     const dx0 = cx - v.x, dz0 = cz - v.z; if (dx0 * dx0 + dz0 * dz0 > 36) continue;
@@ -8878,8 +8946,9 @@ function updatePeds(dt) {
         if (md > 1.1) { if (Pp[25] < heightAt(Pp[24], Pp[26]) + 0.35 && settings.gore === 'high') DECALS.splat(Pp[24], Pp[26], rand(0.35, 0.6), 0); R.lx = Pp[24]; R.lz = Pp[26]; }
         if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4)); }
       }
-      if (!p.dead && R.still > (p.isHero ? 40 : 80)) { // get back up
+      if (!p.dead && R.still > (p.isHero ? 40 : 80) && !(p.koT > GT)) { // get back up (not while knocked out cold)
         p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
+        p.roofY = !p.isHero && p.y > heightAt(p.x, p.z) + 1.5 ? p.y : null; p.tx = p.x; p.tz = p.z;
         if (!p.isHero) panic(p, P.x, P.z, 5);
         if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
       } else { p.x = Pp[24]; p.z = Pp[26]; }
@@ -8888,7 +8957,7 @@ function updatePeds(dt) {
     if (!p.active) continue;
     const far = !p.isHero && (p.x - cx) ** 2 + (p.z - cz) ** 2 > draw * draw;
     if (far) { hidePed(p); continue; }
-    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); p.posT = GT; if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
+    if (p.rag) pedMatrices(p, p.rag.pos, p.rag.ends); else { poseWalk(p); if (p.isHero) heroPoseFix(p); else if (p.held || p.fight || p.stagT > GT || (p.cop && GT - (p.mlSwing || -9) < 0.42 && !(p.aimT > GT))) meleePedPose(p); else if (p.cop && p.aimT > GT) aimPose(p.pts, p.aimYaw, false, false); else if (p.clerk) clerkPose(p); else if (p.customer) customerPose(p); else if (p.beach) beachPose(p); else if (p.remote) netPose(p); p.posT = GT; if (p.isHero && CAM.fpFoot) hidePed(p); else pedMatrices(p, p.pts, ENDS_DEF); }
   }
   if (G.onFoot) updateFocus();
   // slots are handed out lowest-first, so only draw (and upload) up to the highest one in use, not all of PED.MAX
@@ -8971,8 +9040,9 @@ function pskPatch(mat, fam, kind, mask) {
     }
     sh.vertexShader = v;
     if (kind === 'std') sh.fragmentShader = 'varying vec4 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
+    potPatch(sh, null, kind === 'std' ? POT_PSK_FRAG : '');   // potato mode (69p-potato.js)
   };
-  mat.customProgramCacheKey = () => 'psk-' + kind;
+  mat.customProgramCacheKey = () => 'psk-' + kind + potKey();
   return mat;
 }
 function pskGeo(L) {
@@ -10881,6 +10951,7 @@ function deployChute() {
 }
 function toggleVehicle() {
   if (G.down || APP.paused) return;
+  if (G.onFoot && MELEE.held) { meleeRelease(false); return; }   // F / E while holding someone: let go
   if (G.onFoot && canDeploy()) { deployChute(); return; }
   if (G.onFoot && APP.touch && carrotTarget()) { useCarrot(); return; }
   if (G.onFoot) {
@@ -10993,9 +11064,9 @@ function heroUpdate(dt) {
   const p = HERO.p; if (!p || !p.active) return;
   if (HERO.in.jump && !HERO.chuteHeld && canDeploy()) deployChute();
   HERO.chuteHeld = HERO.in.jump;
-  if (webUpdate(p, dt)) { HERO.punchT -= dt; HERO.hurtT -= dt; updateFocus(); return; }
+  if (webUpdate(p, dt)) { HERO.punchT -= dt; HERO.hurtT -= dt; if (MELEE.held) meleeRelease(false); updateFocus(); return; }
   HERO.punchT -= dt; HERO.hurtT -= dt;
-  const I = HERO.in; let fwd = I.fwd, sprint = I.sprint, rbxMag = 0; HERO.rbx = false;
+  const I = HERO.in; let fwd = I.fwd, sprint = I.sprint && !MELEE.held, rbxMag = 0; HERO.rbx = false;   // dragging someone: no running
   if (HERO.enter) {
     const E = HERO.enter, v = E.v; E.t += dt;
     if (!VEH.list.includes(v) || v.wrecked || (v.flipped && !v.bike)) HERO.enter = null;
@@ -11021,10 +11092,11 @@ function heroUpdate(dt) {
   if (swim) HERO.chute = null;
   const target = HERO.chute ? (HERO.chute.free ? (fwd > 0 ? 14 : 4) : fwd > 0 ? 8 : fwd < 0 ? 2.5 : 5) : swim ? (fwd > 0 ? (sprint ? 2.8 : 1.8) : fwd < 0 ? -1 : 0) : fwd > 0 ? (sprint ? 6.4 : 2.6) * (HERO.rushT > GT ? 1.4 : 1) : fwd < 0 ? -1.8 : 0;
   p.sp = lerp(p.sp, HERO.rbx ? target * Math.max(0.35, rbxMag) : target, damp(swim ? 4 : 9, dt));
-  const mvH = HERO.rbx && HERO.mvYaw !== undefined ? HERO.mvYaw : p.h;
+  if (MELEE.held) p.sp = clamp(p.sp, -1.2, 1.7); else if (MELEE.lunge) p.sp = Math.max(p.sp, 8.5); else if (MELEE.act && MELEE.act !== 'fly') p.sp *= Math.exp(-4 * dt);   // you slow up to throw a punch (and dive in for a grab)
+  const lunging = !!MELEE.lunge || MELEE.act === 'fly', mvH = HERO.rbx && HERO.mvYaw !== undefined && !lunging ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;
   const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
-  if (I.jump && !swim && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
+  if (I.jump && !swim && !MELEE.held && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
   const C2 = HERO.chute;
   if (C2 && C2.free) HERO.vy = Math.max(HERO.vy - 16 * dt, fwd > 0 ? -44 : -36);
   else if (C2) {   // canopy opens with a jolt, then a steady glide: W dives a little faster, S flares
@@ -11056,14 +11128,15 @@ function heroUpdate(dt) {
   p.state = Math.abs(p.sp) > 4 ? 'flee' : 'walk';
   const back = HERO.rbx && HERO.mvYaw !== undefined && Math.cos(wrapA(HERO.mvYaw - p.h)) < -0.3 ? -1 : 1;   // strafing backwards in shift-lock: legs run in reverse
   if (!HERO.chute) p.phase += back * p.sp * dt * TAU / (p.state === 'flee' ? 2.4 : 1.4);
-  if (I.punch && HERO.punchT <= 0) heroPunch();
+  meleeUpdate(dt);   // fists, grabs, throws, chokes (55m-melee.js)
   updateFocus();
 }
 function heroPoseFix(p) {
   if (HERO.chute) { chutePose(p); return; }
   if (HERO.fly) { webPose(p); return; }
   if (ARMS.cur && gunsOn() && (ARMS.trigger || ARMS.mouse.down || SHOP.holdup || GT - ARMS.lastShot < 1.6)) { const w = WEAPONS[ARMS.cur]; aimPose(p.pts, ARMS.aimYaw, w.two, w.rocket); return; }
-  if (HERO.punchT <= 0.08) return;
+  if (meleeHeroPose(p)) return;
+  if (HERO.punchT <= 0.08) return;   // a quick jab for opening crates and the like
   const e = Math.sin(clamp((0.45 - HERO.punchT) / 0.37, 0, 1) * Math.PI), P = p.pts, fx = Math.sin(p.h), fz = Math.cos(p.h);
   const sx = P[9], sy = P[10], sz = P[11];
   P[21] = sx + fx * (0.22 + 0.4 * e); P[22] = sy - 0.05 + 0.04 * e; P[23] = sz + fz * (0.22 + 0.4 * e);
@@ -11083,7 +11156,7 @@ function copAI(p, dt) {
     if (p.shootT <= 0) { p.shootT = rand(0.6, 1.25); const Q = p.pts; copShoot(Q[21] + Math.sin(face) * 0.3, Q[22], Q[23] + Math.cos(face) * 0.3, true); }
   } else if (G.onFoot) {
     sp = d > 1.25 ? p.run : 0;
-    if (d < 1.6 && HERO.p && !HERO.p.rag && Math.abs(HERO.p.y - p.y) < 1.8) { p.copT = (p.copT || 0) - dt; if (p.copT <= 0) { p.copT = 1.1; heroDamage(7, 'fists'); SFX.punch(); HERO.p.sp *= 0.3; } }
+    if (d < 1.6 && HERO.p && !HERO.p.rag && Math.abs(HERO.p.y - p.y) < 1.8) { p.copT = (p.copT || 0) - dt; if (p.copT <= 0) { p.copT = 1.1; p.mlSwing = GT; heroDamage(7, 'fists'); SFX.punch(); HERO.p.sp *= 0.3; } }
   } else if (d < 9 && T.speed < 2) sp = p.run * 0.6;
   pedMove(p, face, sp, dt, sp > 3);
   return true;
@@ -11164,7 +11237,8 @@ function splatBody(p, gx, gy, gz, v) {
     const b = Math.random() * TAU, sp = rand(1.5, 12) * k;
     FX.blood.emit(gx + rand(-0.4, 0.4), gy + rand(0.05, 0.4), gz + rand(-0.4, 0.4), Math.cos(b) * sp, rand(1, 6) * k, Math.sin(b) * sp, rand(0.8, 1.6), rand(0.06, 0.17), Math.random() < 0.5 ? COL.blood : COL.blood2, 1, 16, 0.3, 0, 1);
   }
-  for (let n = 0; n < (high ? 34 : 16); n++) {
+  if (POT.on) potChunks(gx, gy, gz, high ? 18 : 9, k);   // potato mode: the bits are chunks of potato
+  else for (let n = 0; n < (high ? 34 : 16); n++) {
     const b = Math.random() * TAU, sp = rand(2, 9) * k, c = Math.random();
     FX.debris.emit(gx + rand(-0.3, 0.3), gy + 0.2, gz + rand(-0.3, 0.3), Math.cos(b) * sp, rand(2, 7) * k, Math.sin(b) * sp, rand(2.5, 4), rand(0.06, 0.16), c < 0.55 ? SPLAT_COL.meat : c < 0.85 ? SPLAT_COL.gut : SPLAT_COL.bone, 1, 18, 0.3, 0, 3);
   }
@@ -11185,6 +11259,333 @@ function splatSquash(p, M, s) {
     _sqM.makeScale(1.2, S.f, 1.2); _sqM.setPosition(cx - cx * 1.2, ry - ry * S.f, cz - cz * 1.2);
     _sqA.premultiply(_sqM); mesh.setMatrixAt(i, _sqA);
   }
+}
+// =====================================================================
+//  HAND TO HAND (on foot, fists out: no gun, no dynamite, no pug)
+//  Q / click   punch: a jab, a cross, then an uppercut that puts them on the floor. Running, it's a flying punch.
+//              Someone already down gets a stomp.
+//  G           grab whoever's in front of you (a few steps off, you lunge at them; from behind, it's straight into a
+//              chokehold). Holding them:
+//              Q knees them · tap G throws them (running throws harder) · hold G chokes them out · F / E lets go.
+//  Hit people stagger; some of them put their fists up and fight back, and cops always do. Someone thrown
+//  knocks over whoever they land on. Kids at the schools are never in reach: they're not in the people list.
+// =====================================================================
+const MELEE = { held: null, rear: false, holdT: 0, act: null, t: 0, hit: false, combo: 0, endT: -9, queue: false, gT: 0, gWas: false, gGrab: false, skipG: false, choking: false, choke: 0, guardT: -9, thrown: [], tipped: false, lunge: null, hintT: -9 };
+const ML_MOVES = {
+  jab: { dur: 0.26, at: 0.45, dmg: 8, push: 0.2, reach: 1.7 },   // the three of them floor someone; it takes the boot (or a second go) to finish them
+  cross: { dur: 0.32, at: 0.5, dmg: 10, push: 0.3, reach: 1.75 },
+  upper: { dur: 0.46, at: 0.55, dmg: 14, kd: 4.5, reach: 1.7 },
+  fly: { dur: 0.5, at: 0.4, dmg: 22, kd: 9, reach: 1.9 },
+  stomp: { dur: 0.44, at: 0.62, dmg: 26, reach: 1.6 },
+  knee: { dur: 0.36, at: 0.5, dmg: 14 },
+  throw: { dur: 0.38, at: 0.5 }
+};
+const ML_CHOKE = 3.2;   // seconds of choking to put someone out cold (a cop takes longer)
+const mlHp = q => q.hp == null ? (q.hp = q.cop ? 75 : 40) : q.hp;
+function mlFists() { return G.onFoot && HERO.p && !HERO.p.rag && !G.down && !HERO.chute && !HERO.fly && !HERO.swim && !PUG.held && !INV.tool && !(ARMS.cur && gunsOn()); }
+// who could be grabbed: an adult walking about, not someone the game is using for something else
+function mlGrabbable(q) { return q.active && !q.isHero && !q.rag && !q.dead && !q.remote && !q.clerk && !q.customer && !q.mission && !q.indoor && !q.thief && !q.prone && !q.held; }
+// the nearest person in front of you within reach: standing ones, or (down) ones lying on the floor
+function mlTarget(reach, down, cone) {
+  const p = HERO.p, fx = Math.sin(p.h), fz = Math.cos(p.h); let best = null, bd = reach;
+  for (const q of PED.list) {
+    if (!q.active || q === p || q.isHero || q.held) continue;
+    if (down ? !q.rag : (q.rag || (q.remote && q.dead))) continue;
+    const qx = q.rag ? q.rag.pos[24] : q.x, qz = q.rag ? q.rag.pos[26] : q.z, qy = q.rag ? q.rag.pos[25] : q.y, dx = qx - p.x, dz = qz - p.z, d = Math.hypot(dx, dz);
+    if (d > bd || Math.abs(qy - p.y) > (down ? 1.2 : 1.6) || (dx * fx + dz * fz) / (d || 1) < (cone == null ? 0.35 : cone)) continue;
+    best = q; bd = d;
+  }
+  return best;
+}
+// ---------- the fists ----------
+function meleeStart(kind, q) {
+  MELEE.act = kind; MELEE.t = 0; MELEE.hit = false; MELEE.queue = false; MELEE.tgt = q || null; MELEE.guardT = GT + 1.6;
+  HERO.punchT = ML_MOVES[kind].dur;   // (the shops read this: a raised fist is a threat)
+  const p = HERO.p;
+  if (q) { const qx = q.rag ? q.rag.pos[24] : q.x, qz = q.rag ? q.rag.pos[26] : q.z; p.h = Math.atan2(qx - p.x, qz - p.z); }   // you turn to who you're hitting
+  if (kind !== 'knee' && kind !== 'throw') SFX.whoosh();
+}
+function meleePunch() {
+  const p = HERO.p;
+  if (MELEE.held) { meleeStart('knee', MELEE.held); MELEE.rear = false; return; }
+  const up = mlTarget(p.sp > 4.5 ? 3 : 1.7, false), down = up ? null : mlTarget(1.7, true, 0.2);
+  if (down) { meleeStart('stomp', down); return; }
+  if (p.sp > 4.5 && up && Math.hypot(up.x - p.x, up.z - p.z) > 1.2) { meleeStart('fly', up); return; }
+  MELEE.combo = GT - MELEE.endT < 0.6 && MELEE.combo < 2 ? MELEE.combo + 1 : 0;
+  meleeStart(['jab', 'cross', 'upper'][MELEE.combo], up);
+}
+function meleeStrike() {
+  const p = HERO.p, k = MELEE.act, M = ML_MOVES[k], fx = Math.sin(p.h), fz = Math.cos(p.h);
+  if (k === 'throw') { meleeThrow(); return; }
+  if (k === 'knee') { const q = MELEE.held; if (q) { meleeHurt(q, M.dmg, fx, fz, 0, 'knee'); q.kneeT = GT; G.shake = Math.max(G.shake, 0.12); } return; }
+  storePunch(p, fx, fz);   // jewellery cases
+  const q = k === 'stomp' ? mlTarget(M.reach, true, 0.2) : mlTarget(M.reach, false, 0.3);
+  if (!q) return;
+  if (q.remote) { netHit(q.remote, Math.round(M.dmg * 1.1)); SFX.punch(); if (settings.gore !== 'off') bloodBurst(q.x, q.y + 1.5, q.z, fx * 2, fz * 2, 4, 0.5); return; }
+  meleeHurt(q, M.dmg, fx, fz, M.kd || 0, k, M.push);
+  if (k === 'upper' || k === 'fly' || k === 'stomp') G.shake = Math.max(G.shake, 0.22);
+}
+// a blow lands: it hurts, staggers or floors them, and they decide whether to run or fight
+function meleeHurt(q, dmg, fx, fz, kd, kind, push) {
+  SFX.punch(); q.hits = (q.hits || 0) + 1;
+  const hp = mlHp(q) - dmg; q.hp = hp;
+  if (q.rag) {   // on the floor: a stomp shoves them along it
+    const R = q.rag; R.asleep = false; R.still = 0;
+    for (let i = 0; i < R.n; i++) { R.prev[i * 3] -= fx * 1.5 * RSTEP; R.prev[i * 3 + 1] += 2.5 * RSTEP; R.prev[i * 3 + 2] -= fz * 1.5 * RSTEP; }
+  } else if (hp <= 0 || kd) { if (q.held) meleeRelease(true); toRagdoll(q, fx * (kd || 5), fz * (kd || 5), (kd || 5) * 0.55, 'hero'); q.koT = GT + (kind === 'knee' ? 3 : 2); q.fight = null; }
+  else { q.stagT = GT + 0.6;   // rocked: they can't go anywhere until it wears off, so a combo can land
+    if (push && !q.held) { q.x += fx * push; q.z += fz * push; } if (!q.held) q.h = Math.atan2(HERO.p.x - q.x, HERO.p.z - q.z); }
+  if (settings.gore !== 'off') { const P = q.rag ? q.rag.pos : q.pts, i = kind === 'stomp' ? 24 : 0; bloodBurst(P[i], P[i + 1], P[i + 2], fx * 2, fz * 2, kind === 'stomp' || kind === 'upper' ? 6 : 3, 0.5); }
+  if (hp <= 0 && !q.dead) killPed(q, true);
+  if (q.cop) addHeat(0.9, 1, true); else addHeat(0.2, 0, false);
+  if (!q.dead && !q.rag && !q.held) meleeReact(q);
+  const p = HERO.p;
+  for (const o of PED.list) if (o.active && !o.rag && o !== q && !o.isHero && !o.fight && !o.held && (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 400) panic(o, p.x, p.z);
+}
+// fight or flight: about one in three put their fists up (a big guy more often), cops always; the rest run
+function meleeReact(q) {
+  if (q.cop) return;   // the heat brings the police down on you (copAI)
+  if (q.tough == null) q.tough = Math.random() < (q.scale > 1.02 ? 0.55 : 0.3);
+  const free = !q.clerk && !q.customer && !q.mission && !q.indoor && !q.beach && !q.thief;   // shop staff, customers, beachgoers and the like stay put
+  if (q.tough && q.hp > 12 && free) { if (!q.fight) { q.fight = { t: GT, cd: 0.7, sw: null }; q.state = 'fight'; } }
+  else { q.fight = null; panic(q, HERO.p.x, HERO.p.z, rand(5, 8)); }
+}
+// ---------- grabbing ----------
+function meleeGrab() {
+  const q = mlTarget(1.6, false, 0.35);
+  if (q && mlGrabbable(q)) return meleeGrabQ(q);
+  const far = q || mlTarget(4.2, false, 0.5);   // a few steps off: you lunge at them, hands out
+  if (far && !q && mlGrabbable(far)) { MELEE.lunge = { q: far, t: 0 }; HERO.p.h = Math.atan2(far.x - HERO.p.x, far.z - HERO.p.z); return true; }
+  if (far && far.remote) feed("You can't grab another player", 'blue');
+  else if (GT - MELEE.hintT > 4) { MELEE.hintT = GT; feed(far ? "You can't grab them" : `Nobody in reach: get up close to someone, then ${APP.touch ? 'GRAB' : 'G'}`, 'blue'); }
+  return false;
+}
+function meleeGrabQ(q) {
+  const p = HERO.p; MELEE.lunge = null;
+  if (ARMS.cur) selectWeapon(0);
+  const behind = Math.cos(wrapA(q.h - p.h)) > 0.45;   // they had their back to you: straight into a chokehold
+  MELEE.held = q; MELEE.rear = behind; MELEE.holdT = 0; MELEE.choke = 0; MELEE.choking = false; MELEE.act = null;
+  q.held = true; q.fight = null; q.beach = null; q.state = 'held'; q.sp = 0; q.pend = null; q.breakT = q.tough || q.cop ? rand(3.5, 6) : rand(7, 11);
+  p.h = Math.atan2(q.x - p.x, q.z - p.z); SFX.punch(); SFX.scream(q.x, q.z);
+  if (q.cop) addHeat(0.9, 1, true); else addHeat(0.25, 0, false);
+  if (!MELEE.tipped) { MELEE.tipped = true; feed(APP.touch ? 'Got them! PUNCH knees them, tap GRAB to throw, hold GRAB to choke, CAR lets go' : 'Got them! Q knees them, tap G to throw, hold G to choke, F lets go', 'blue'); }
+  return true;
+}
+function meleeRelease(quiet) {
+  const q = MELEE.held; MELEE.held = null; MELEE.choking = false; MELEE.choke = 0; if (MELEE.act === 'knee' || MELEE.act === 'throw') MELEE.act = null;
+  if (!q) return;
+  q.held = false; q.state = 'walk';
+  if (!quiet && q.active && !q.rag && !q.dead && !q.cop) { q.fight = null; panic(q, HERO.p.x, HERO.p.z, rand(5, 8)); }
+}
+function meleeHoldOk(q) {
+  const p = HERO.p;
+  return G.onFoot && p && !p.rag && !G.down && !HERO.chute && !HERO.fly && !HERO.swim && q.active && !q.rag && !q.dead && Math.hypot(q.x - p.x, q.z - p.z) < 2.2;
+}
+function meleeThrow() {
+  const q = MELEE.held, p = HERO.p; if (!q) return;
+  const fx = Math.sin(p.h), fz = Math.cos(p.h), f = MELEE.hard ? 14 : 10;
+  MELEE.held = null; MELEE.choking = false; q.held = false;
+  q.x = p.x + fx * 0.8; q.z = p.z + fz * 0.8;
+  toRagdoll(q, fx * f, fz * f, f, 'hero'); q.koT = GT + 3; q.fight = null;
+  q.hp = mlHp(q) - 12; if (q.hp <= 0) killPed(q, true);
+  MELEE.thrown.push({ q, t: GT, hit: new Set([q]) });
+  SFX.whoosh(); G.shake = Math.max(G.shake, 0.15);
+  if (q.cop) addHeat(0.9, 1, true); else addHeat(0.3, 0, false);
+  for (const o of PED.list) if (o.active && !o.rag && !o.isHero && !o.fight && (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 400) panic(o, p.x, p.z);
+}
+// someone thrown bowls over whoever they fly into
+function meleeThrown() {
+  for (let k = MELEE.thrown.length - 1; k >= 0; k--) {
+    const T = MELEE.thrown[k], q = T.q, R = q.rag;
+    if (!R || !q.active || GT - T.t > 1.4) { MELEE.thrown.splice(k, 1); continue; }
+    const P = R.pos, V = R.prev, vx = (P[24] - V[24]) / RSTEP, vz = (P[26] - V[26]) / RSTEP, s = Math.hypot(vx, vz);
+    if (s < 2.5) continue;
+    for (const o of PED.list) {
+      if (!o.active || o.rag || o.isHero || T.hit.has(o) || o.remote) continue;
+      if ((o.x - P[24]) ** 2 + (o.z - P[26]) ** 2 > 0.75 * 0.75 || Math.abs(o.y + 0.9 - P[25]) > 1.2) continue;
+      T.hit.add(o); if (o.held) meleeRelease(true);
+      toRagdoll(o, vx * 0.7, vz * 0.7, s * 0.6, 'hero'); o.koT = GT + 2; o.hp = mlHp(o) - 10; if (o.hp <= 0) killPed(o, true);
+      SFX.thud(s, o.x, o.z); addHeat(o.cop ? 0.9 : 0.2, o.cop ? 1 : 0, !!o.cop);
+    }
+  }
+}
+// ---------- every frame (from heroUpdate) ----------
+function meleeUpdate(dt) {
+  const p = HERO.p, I = HERO.in, q = MELEE.held;
+  meleeThrown();
+  if (q && !meleeHoldOk(q)) meleeRelease(false);
+  if (I.grab && !MELEE.gWas && ARMS.cur && gunsOn() && !PUG.held && !INV.tool) selectWeapon(0);   // reaching for someone puts the gun away
+  if (!mlFists()) { if (MELEE.held) meleeRelease(false); MELEE.act = null; MELEE.gWas = false; MELEE.choking = false; MELEE.lunge = null; return; }
+  // the grab key: a tap grabs (or, holding someone, throws them); held, it chokes them
+  const g = !!I.grab;
+  if (g && !MELEE.gWas) { MELEE.gT = 0; MELEE.gGrab = false; if (!MELEE.held && !MELEE.act) MELEE.gGrab = meleeGrab(); }
+  if (g) MELEE.gT += dt;
+  if (MELEE.lunge) {   // the lunge: on at them until they're in your hands (or it's missed)
+    const Lg = MELEE.lunge, t = Lg.q; Lg.t += dt;
+    if (MELEE.held || MELEE.act || !mlGrabbable(t) || Lg.t > 0.7) MELEE.lunge = null;
+    else { const d = Math.hypot(t.x - p.x, t.z - p.z); p.h = Math.atan2(t.x - p.x, t.z - p.z); if (d < 1.35) meleeGrabQ(t); }   // (the speed is in heroUpdate)
+  }
+  if (MELEE.held) {
+    MELEE.holdT += dt;
+    if (g && MELEE.gT > 0.28 && !MELEE.act) { if (!MELEE.choking) { MELEE.choking = true; MELEE.rear = true; } }
+    if (!g && MELEE.gWas && !MELEE.choking && !MELEE.gGrab && MELEE.gT <= 0.28 && !MELEE.act) { MELEE.hard = Math.abs(p.sp) > 1.2 || I.sprint; meleeStart('throw', MELEE.held); }
+    if (!g) MELEE.choking = false;
+  }
+  MELEE.gWas = g;
+  if (MELEE.choking && MELEE.held) {
+    const h = MELEE.held, lim = h.cop ? ML_CHOKE * 1.3 : ML_CHOKE;
+    MELEE.choke += dt; h.chokeK = MELEE.choke / lim;
+    if (Math.random() < dt * 3) SFX.scream(h.x, h.z);
+    if (MELEE.choke >= lim) {   // out cold: they slump to the floor and stay there a while
+      MELEE.held = null; MELEE.choking = false; h.held = false; h.chokeK = 0;
+      toRagdoll(h, Math.sin(p.h) * 0.6, Math.cos(p.h) * 0.6, 0.2, 'hero'); h.koT = GT + rand(25, 35); h.hp = Math.min(mlHp(h), 8); h.fight = null;
+      if (h.cop) addHeat(1, 2, true); else addHeat(0.5, 1, false);
+      feed('Out cold', 'green'); G.shake = Math.max(G.shake, 0.1);
+    }
+  } else if (MELEE.held) { MELEE.held.chokeK = Math.max(0, (MELEE.held.chokeK || 0) - dt * 0.3); MELEE.choke = Math.max(0, MELEE.choke - dt * 0.5); }
+  // they try to wriggle free (not while being choked)
+  if (MELEE.held && !MELEE.choking && MELEE.holdT > MELEE.held.breakT) {
+    const h = MELEE.held; meleeRelease(true); h.stagT = GT + 0.3;
+    const fx = Math.sin(p.h), fz = Math.cos(p.h); p.x -= fx * 0.5; p.z -= fz * 0.5; p.sp = -2;
+    if (h.tough && !h.cop) h.fight = { t: GT, cd: 0.4, sw: null }; else if (!h.cop) panic(h, p.x, p.z, rand(6, 9));
+    feed('They broke free', 'red'); SFX.punch();
+  }
+  // punches: one press, one blow; a press late in a punch lines up the next in the combo
+  if (I.punch) { if (!MELEE.act) meleePunch(); else if (MELEE.t > ML_MOVES[MELEE.act].dur * 0.45) MELEE.queue = true; }
+  if (MELEE.act) {
+    const M = ML_MOVES[MELEE.act]; MELEE.t += dt;
+    if (MELEE.act === 'fly' && MELEE.t < M.dur * 0.45) p.sp = Math.max(p.sp, 7);   // the lunge
+    if (!MELEE.hit && MELEE.t >= M.dur * M.at) { MELEE.hit = true; meleeStrike(); }
+    if (MELEE.t >= M.dur) { const k = MELEE.act; MELEE.act = null; MELEE.endT = GT; if (k === 'upper' || k === 'fly' || k === 'stomp') MELEE.combo = 2; if (MELEE.queue) { MELEE.queue = false; meleePunch(); } }
+  }
+  if (MELEE.held) meleePlaceHeld(MELEE.held);
+}
+// the one you hold stays at arm's length in front of you (tight against you in a chokehold), facing you or facing away
+function meleePlaceHeld(q) {
+  const p = HERO.p, fx = Math.sin(p.h), fz = Math.cos(p.h), off = MELEE.rear ? 0.36 : 0.6;
+  const tx = p.x + fx * off, tz = p.z + fz * off;
+  q.x = tx; q.z = tz; q.y = p.y; q.h = MELEE.rear ? p.h : p.h + Math.PI; q.sp = 0;
+  if (pedPushOut(q)) { p.x += q.x - tx; p.z += q.z - tz; }   // against a wall: you're held back with them
+}
+// held people don't walk anywhere: their legs shuffle and kick
+function meleeHeldAI(q, dt) { q.phase += dt * (MELEE.choking ? 9 : 3); }
+// someone squaring up to you: close in, wind up, swing
+function meleeFightAI(q, dt) {
+  const F = q.fight, H = HERO.p;
+  if (!G.onFoot || !H || H.rag || G.down || q.hp <= 12 || GT - F.t > 30) { q.fight = null; if (H && q.hp <= 12) panic(q, H.x, H.z, 8); else mlWalkOn(q); return false; }
+  const dx = H.x - q.x, dz = H.z - q.z, d = Math.hypot(dx, dz), face = Math.atan2(dx, dz);
+  if (d > 22) { q.fight = null; mlWalkOn(q); return false; }
+  q.state = 'fight';
+  const sp = q.stagT > GT || F.sw ? 0 : d > 1.15 ? q.run * 0.75 : d < 0.7 ? -1 : 0;
+  pedMove(q, face, sp, dt, sp > 3);
+  F.cd -= dt;
+  if (F.sw) {
+    F.sw.t += dt;
+    if (!F.sw.hit && F.sw.t > 0.24) {
+      F.sw.hit = true;
+      if (d < 1.4 && Math.abs(H.y - q.y) < 1.4 && !(MELEE.held === q)) { heroDamage(rand(6, 10), 'fists'); SFX.punch(); H.sp *= 0.3; G.shake = Math.max(G.shake, 0.18); if (MELEE.held && Math.random() < 0.35) meleeRelease(false); }
+      else SFX.whoosh();
+    }
+    if (F.sw.t > 0.42) F.sw = null;
+  } else if (F.cd <= 0 && d < 1.35 && !(q.stagT > GT)) { F.sw = { t: 0, hit: false, side: Math.random() < 0.6 ? -1 : 1 }; F.cd = rand(0.7, 1.3); }
+  return true;
+}
+// done fighting: back to the pavement loop they were walking
+function mlWalkOn(q) { const n = nearestLoopCorner(q.x, q.z); q.loop = n.loop; q.corner = n.corner; q.tx = W.loops[n.loop].pts[n.corner][0]; q.tz = W.loops[n.loop].pts[n.corner][1]; q.state = 'walk'; }
+function meleePrompt() {
+  if (MELEE.choking) return `Choking them out: ${Math.round(clamp(MELEE.choke / (MELEE.held && MELEE.held.cop ? ML_CHOKE * 1.3 : ML_CHOKE), 0, 1) * 100)}% · keep holding ${APP.touch ? 'GRAB' : 'G'}`;
+  return APP.touch ? 'PUNCH knee · tap GRAB throw · hold GRAB choke · CAR let go' : `<kbd>Q</kbd> Knee <kbd>G</kbd> Throw (hold: choke) <kbd>F</kbd> Let go`;
+}
+// ---------- poses ----------
+// a pose in someone's own frame (x to their left, y up, z ahead; unscaled metres), read from and written to their joints
+const _mlL = Array.from({ length: 15 }, () => [0, 0, 0]);
+function mlLocal(p) {
+  const s = p.scale, c = Math.cos(p.h), sn = Math.sin(p.h), P = p.pts;
+  for (let i = 0; i < 15; i++) { const x = P[i * 3] - p.x, z = P[i * 3 + 2] - p.z, l = _mlL[i]; l[0] = (x * c - z * sn) / s; l[1] = (P[i * 3 + 1] - p.y) / s; l[2] = (x * sn + z * c) / s; }
+  return _mlL;
+}
+function mlWrite(p, L) {
+  const s = p.scale, c = Math.cos(p.h), sn = Math.sin(p.h), P = p.pts;
+  for (let i = 0; i < 15; i++) { const l = L[i], lx = l[0] * s, lz = l[2] * s; P[i * 3] = p.x + lx * c + lz * sn; P[i * 3 + 1] = p.y + l[1] * s; P[i * 3 + 2] = p.z - lx * sn + lz * c; }
+}
+// two bones from joint a reaching for T (lengths la, lb), the middle joint bent towards the pole; T is pulled in if out of reach
+function mlIK(L, a, m, e, T, la, lb, pole) {
+  const A = L[a]; let dx = T[0] - A[0], dy = T[1] - A[1], dz = T[2] - A[2], d = Math.hypot(dx, dy, dz) || 1e-4;
+  const dm = clamp(d, Math.abs(la - lb) + 0.02, (la + lb) * 0.995), k = dm / d; dx *= k; dy *= k; dz *= k; d = dm;
+  const ux = dx / d, uy = dy / d, uz = dz / d, x = (la * la - lb * lb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, la * la - x * x));
+  let px = pole[0], py = pole[1], pz = pole[2]; const pd = px * ux + py * uy + pz * uz; px -= ux * pd; py -= uy * pd; pz -= uz * pd; const pl = Math.hypot(px, py, pz) || 1;
+  const M = L[m]; M[0] = A[0] + ux * x + px / pl * h; M[1] = A[1] + uy * x + py / pl * h; M[2] = A[2] + uz * x + pz / pl * h;
+  const E = L[e]; E[0] = A[0] + dx; E[1] = A[1] + dy; E[2] = A[2] + dz;
+}
+const mlMix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const bell = f => Math.sin(clamp(f, 0, 1) * Math.PI);
+const UA = 0.29, FA = 0.28, TH = 0.42, SH = 0.45;
+const POLE_L = [0.7, -1, -0.2], POLE_R = [-0.7, -1, -0.2], KNEE_F = [0, 0.2, 1];
+const G_L = [0.13, 1.4, 0.28], G_R = [-0.11, 1.42, 0.24];   // fists up
+function mlArm(L, side, T, pole) { if (side > 0) mlIK(L, 2, 4, 6, T, UA, FA, pole || POLE_L); else mlIK(L, 3, 5, 7, T, UA, FA, pole || POLE_R); }
+function mlLeg(L, side, T, pole) { if (side > 0) mlIK(L, 9, 11, 13, T, TH, SH, pole || KNEE_F); else mlIK(L, 10, 12, 14, T, TH, SH, pole || KNEE_F); }
+// lean the upper body (forward +, back -) about the pelvis, and twist the shoulders (right one forward +)
+function mlLean(L, f, tw) {
+  const P = L[8];
+  for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) { const l = L[i], dy = l[1] - P[1]; l[2] += dy * f; l[1] -= Math.abs(dy * f) * Math.abs(f) * 0.5; }
+  if (tw) { L[3][2] += tw * 0.12; L[2][2] -= tw * 0.08; L[5][2] += tw * 0.1; L[4][2] -= tw * 0.06; }
+}
+function meleeHeroPose(p) {
+  const act = MELEE.act, held = MELEE.held;
+  if (!act && !held && !MELEE.lunge && GT > MELEE.guardT) return false;
+  const L = mlLocal(p), M = act ? ML_MOVES[act] : null, f = act ? MELEE.t / M.dur : 0;
+  if (held && MELEE.rear) {   // chokehold: right forearm across their throat, left hand pushing their head into it
+    const k = MELEE.choking ? 1 : 0.6; mlLean(L, -0.06 * k, 0);
+    mlArm(L, -1, [0.1, 1.47, 0.36], [-0.3, -0.2, 1]); mlArm(L, 1, [0.06, 1.6, 0.27], [1, 0.2, -0.3]);
+  } else if (held) {   // collar grip: both hands on their shoulders, pulled down into a knee
+    const kn = act === 'knee' ? bell(f) : 0, th = act === 'throw' ? f : 0, y = 1.36 - 0.18 * kn;
+    if (th) { const w = th < 0.5 ? th / 0.5 : 1, r = th < 0.5 ? 0 : (th - 0.5) / 0.5; mlLean(L, 0.1 * w - 0.25 * r, 0.6 * w); mlArm(L, 1, mlMix([0.17, y, 0.42], [0.14, 1.6, 0.62], r)); mlArm(L, -1, mlMix([-0.17, y, 0.42], [-0.12, 1.6, 0.66], r)); }
+    else { mlLean(L, 0.05 + 0.12 * kn, 0); mlArm(L, 1, [0.17, y, 0.44]); mlArm(L, -1, [-0.17, y, 0.44]); }
+    if (kn) { const T = [-0.1, 0.62 + 0.34 * kn, 0.12 + 0.32 * kn]; mlLeg(L, -1, T); }
+  } else if (MELEE.lunge && !act) {   // lunging in, both hands out for them
+    const e = clamp(MELEE.lunge.t / 0.15, 0, 1); mlLean(L, 0.18 * e, e); mlArm(L, 1, mlMix(G_L, [0.2, 1.32, 0.64], e)); mlArm(L, -1, mlMix(G_R, [-0.2, 1.32, 0.64], e));
+  } else if (act === 'stomp') {   // knee up, then the heel comes down
+    const up = f < 0.45 ? f / 0.45 : 0, dn = f < 0.45 ? 0 : f < 0.7 ? (f - 0.45) / 0.25 : 1, back = f > 0.75 ? (f - 0.75) / 0.25 : 0;
+    const T = f < 0.45 ? mlMix(L[14], [-0.12, 0.55, 0.36], up) : mlMix(mlMix([-0.12, 0.55, 0.36], [-0.12, 0.06, 0.46], dn), L[14], back);
+    mlLean(L, 0.12 * (1 - back), 0); mlLeg(L, -1, T); mlArm(L, 1, [0.32, 1.12, 0.12]); mlArm(L, -1, [-0.3, 1.1, 0.05]);
+  } else {
+    // fists up between punches, and the punch itself
+    mlArm(L, 1, G_L); mlArm(L, -1, G_R);
+    if (act === 'jab') { const e = bell(f); mlLean(L, 0.04 * e, -0.3 * e); mlArm(L, 1, mlMix(G_L, [0.05, 1.46, 0.62], e), [0.8, -1, -0.4]); }
+    else if (act === 'cross') { const e = bell(f); mlLean(L, 0.06 * e, e); mlArm(L, -1, mlMix(G_R, [0.0, 1.46, 0.64], e), [-0.8, -1, -0.4]); }
+    else if (act === 'upper') {
+      const lo = [-0.1, 1.08, 0.24], top = [-0.03, 1.66, 0.4];
+      const T = f < 0.35 ? mlMix(G_R, lo, f / 0.35) : f < 0.62 ? mlMix(lo, top, (f - 0.35) / 0.27) : mlMix(top, G_R, (f - 0.62) / 0.38);
+      const dip = f < 0.35 ? f / 0.35 : f < 0.62 ? 1 - (f - 0.35) / 0.27 : 0; for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8]) L[i][1] -= 0.08 * dip;
+      mlLean(L, 0.1 * dip - 0.05 * bell((f - 0.35) / 0.5), 0.7 * bell(f)); mlArm(L, -1, T, [-0.6, -1, 0.2]);
+    } else if (act === 'throw') {   // let go: arms follow through, then come back
+      const r = clamp((f - 0.5) / 0.5, 0, 1); mlLean(L, -0.2 * (1 - r), 0); mlArm(L, 1, mlMix([0.14, 1.6, 0.62], G_L, r)); mlArm(L, -1, mlMix([-0.12, 1.6, 0.66], G_R, r));
+    } else if (act === 'fly') { const e = bell(f * 0.9); mlLean(L, 0.22 * e, e); mlArm(L, -1, mlMix(G_R, [-0.02, 1.48, 0.72], e)); mlArm(L, 1, mlMix(G_L, [0.3, 1.25, -0.22], e)); }
+  }
+  mlWrite(p, L);
+  return true;
+}
+// the other side: held, kneed, choked, reeling from a punch, or squaring up and swinging back
+function meleePedPose(p) {
+  const L = mlLocal(p);
+  if (p.held) {
+    if (MELEE.rear) {   // in a chokehold: hands clawing at the arm round their neck, legs kicking, weaker as they go
+      const c = clamp(p.chokeK || 0, 0, 1), k = 1 - c * 0.8, ph = p.phase;
+      mlLean(L, -0.08, 0); L[0][2] -= 0.06; L[0][1] -= 0.02;
+      mlArm(L, 1, mlMix([0.09, 1.43, 0.12], [0.2, 1.0, 0.1], c * c), [0.7, -0.5, 0.6]); mlArm(L, -1, mlMix([-0.09, 1.45, 0.1], [-0.2, 1.0, 0.1], c * c), [-0.7, -0.5, 0.6]);
+      mlLeg(L, 1, [0.1, 0.12 + 0.18 * k * Math.max(0, Math.sin(ph)), 0.22 * k * Math.sin(ph)]); mlLeg(L, -1, [-0.1, 0.12 + 0.18 * k * Math.max(0, -Math.sin(ph)), -0.22 * k * Math.sin(ph)]);
+    } else {   // held by the collar: hands on your wrists, leaning away; doubled over when kneed
+      const kn = GT - (p.kneeT || -9) < 0.45 ? bell((GT - p.kneeT) / 0.45) : 0;
+      mlLean(L, -0.08 + 0.45 * kn, 0); L[0][2] += 0.1 * kn;
+      mlArm(L, 1, mlMix([0.13, 1.3, 0.32], [0.08, 1.0, 0.2], kn)); mlArm(L, -1, mlMix([-0.13, 1.3, 0.32], [-0.08, 1.0, 0.2], kn));
+    }
+  } else if (p.fight || (p.cop && GT - (p.mlSwing || -9) < 0.42)) {
+    const F = p.fight, sw = F ? F.sw : { t: GT - p.mlSwing, side: -1 };
+    mlArm(L, 1, G_L); mlArm(L, -1, G_R);
+    if (sw) { const e = bell(sw.t / 0.42), side = sw.side; mlLean(L, 0.06 * e, side < 0 ? e : -0.5 * e); mlArm(L, side, mlMix(side > 0 ? G_L : G_R, [0.02 * side, 1.46, 0.62], e), side > 0 ? [0.8, -1, -0.4] : [-0.8, -1, -0.4]); }
+  }
+  if (p.stagT > GT) { const e = Math.min(1, (p.stagT - GT) / 0.38); mlLean(L, -0.16 * e, 0); L[0][2] -= 0.08 * e; }
+  mlWrite(p, L);
 }
 // =====================================================================
 //  WEAPONS: hitscan guns, rockets, lock-on, police return fire, ammo pickups
@@ -13869,7 +14270,7 @@ function updateHUD(dt) {
   hudT('n2oLabel', PL ? 'Throttle' : 'Nitro');
   { // the Roadster's thruster pack runs on its own compressed-air tank, so it gets its own gauge
     const thr = !PL && !foot && !!P && !!(BODIES[P.cfg.body] || {}).thrusters;
-    hudH('airLabel', !thr); hudH('airRow', !thr); if (APP.touch) hudH('jetBtn', !thr);
+    hudH('airLabel', !thr); hudH('airRow', !thr); if (APP.touch) { const gb = foot && G.onFoot && !G.down; hudH('jetBtn', !thr && !gb); hudT('jetBtn', gb ? 'GRAB' : 'JET'); }
     if (thr) { hudS('airFill', 'width', (P.air * 100).toFixed(1) + '%'); const r = el('airRow'), lo = P.air < 0.2, on = !!P.jetOn; if (HUD.airLo !== lo) { HUD.airLo = lo; r.classList.toggle('low', lo); } if (HUD.airOn !== on) { HUD.airOn = on; r.classList.toggle('on', on); } }
   }
   if (HUD.altOn !== !!PL) { HUD.altOn = !!PL; hudH('altrow', !PL); $('#ui').classList.toggle('flying', !!PL); }
@@ -13906,6 +14307,7 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (MELEE.held && G.onFoot && !G.down) pr = meleePrompt();
   if (G.onFoot && !G.down && FOOD.near && !SHOP.inside) pr = MENU.st === FOOD.near.st ? (APP.touch ? 'Tap CAR to close the menu' : `${key('F')}Close the menu · ${key('1')}–${key(String(FOOD_KINDS[FOOD.near.k].menu.length))} order`) : (APP.touch ? `Tap CAR to order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}` : `${key('F')}Order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}`);
   if (G.onFoot && !G.down && QST.near && !SHOP.inside) pr = APP.touch ? 'Tap CAR to read the quest board' : `${key('F')}Read the quest board: Easy to Absolute Legend`;
   if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
@@ -13954,6 +14356,7 @@ function drawMinimap() {
     g.fillStyle = '#48505f'; g.fill(M.bldgs);
     g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
   }
+  edgeMinimap(g, s);   // flying: how far you can go (62e-edge.js)
   g.setTransform(1, 0, 0, 1, 0, 0);
   const flash = (GT * 4) % 2 < 1;
   const toS = (x, z, edge) => { const dx = x - P.x, dz = z - P.z; let sx = half + s * (rx * dx + rz * dz), sy = half - s * (fx * dx + fz * dz); if (edge) { const ex = sx - half, ey = sy - half, el = Math.hypot(ex, ey); if (el > half - edge) { sx = half + ex / el * (half - edge); sy = half + ey / el * (half - edge); } } return [sx, sy]; };
@@ -14027,7 +14430,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyU') openJobs();
       else if (e.code === 'KeyY') openQuests();
       else if (e.code === 'KeyB') dropBomb();
-      else if (e.code === 'KeyG') useCarrot();
+      else if (e.code === 'KeyG') { if (!(G.onFoot && MELEE.held) && carrotTarget()) { useCarrot(); MELEE.skipG = true; } }
       else if (e.code === 'KeyX') useMedkit();
       else if (e.code === 'KeyL') toggleLock();
       else if (e.code === 'KeyK') showHelp();
@@ -14102,6 +14505,8 @@ function readInput(P) {
     I.fwd = off ? 0 : thr > 0.3 ? 1 : brk > 0.3 ? -1 : 0; I.turn = off ? 0 : steer; I.sprint = nitro;
     I.mz = off ? 0 : padY ? -padY : (thr > 0.3 ? 1 : 0) - (brk > 0.3 ? 1 : 0); I.mx = off ? 0 : padX ? padX : -Math.sign(steer);   // camera-relative: forward / right
     I.jump = !off && hand && !HERO.jumpHeld; HERO.jumpHeld = hand;
+    if (!KEYS.KeyG) MELEE.skipG = false;
+    I.grab = !off && !!((KEYS.KeyG && !MELEE.skipG) || TOUCH.jet);   // G (GRAB on touch): grab, throw, hold to choke
     const pu = punch || horn;
     if (PUG.held) { const t = pu || ARMS.mouse.down; ARMS.trigger = false; I.punch = false; if (!off && t && !HERO.punchHeld) throwPug(pugClick); HERO.punchHeld = t; }   // holding a pug bomb: the fire button throws it
     else if (INV.tool) { ARMS.trigger = false; I.punch = false; invToolInput(!off && (pu || ARMS.mouse.btn), pugClick); HERO.punchHeld = pu; }   // dynamite, the gas can, a medkit...: the fire button uses it
@@ -14127,7 +14532,7 @@ function loadWorld(id) {
   if (W && W.group) { scene.remove(W.group); W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const v of [...VEH.list]) v.remove();
   G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); acReset(); TZ_RESET(); clearSkids();
-  for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear();
+  for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear(); potClear();
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
@@ -14271,7 +14676,7 @@ function gameUpdate(rdt) {
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   if (PED.skin && PED.skin.open) { bikeRiders(); pskEnd(PED.skin); }   // riders join the people drawn this frame (opened in updatePeds)
-  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
+  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt); potUpdate(dt); edgeUpdate(dt);
   updateTrafficLights();
   updateCamera(rdt); updateTreeTiles(); envUpdate(rdt); updateGlow(); SFX.update(dt); updateHUD(rdt);
   const slowOn = G.slowmo > 0 && !G.down;
@@ -14380,6 +14785,7 @@ const SET_SCHEMA = [
   { k: 'voxel', label: 'Block size', sub: 'How big the blocks are when a building breaks apart. Smaller blocks look more detailed but cost frame rate (huge towers use bigger blocks automatically). Applies to buildings you damage from now on', type: 'range', min: 0.4, max: 3, step: 0.1, unit: ' m' },
   { k: 'debris', label: 'Debris limit', sub: 'How many loose blocks and chunks can lie around at once. 0 turns debris off; high numbers look great but cost frame rate. Z clears it all', type: 'range', min: 0, max: 5000, step: 100, unit: '' },
   { k: 'quality', label: 'Graphics', sub: 'Shadows, resolution, draw distance', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
+  { k: 'potato', label: 'Potato mode', sub: 'Everything turns into potato. The sun is a potato, the gory bits are chunks of potato and the blood is butter', type: 'seg', opts: [['off', 'Off'], ['on', 'On']] },
   { k: 'bloom', label: 'Glow', sub: 'Neon, headlights and explosions glow (Medium and High graphics)', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'units', label: 'Speed units', type: 'seg', opts: [['kmh', 'km/h'], ['mph', 'mph']] },
   { k: 'volume', label: 'Volume', type: 'range', min: 0, max: 100, step: 5 }
@@ -14408,6 +14814,7 @@ function onSettingChange(k) {
   if (k === 'volume') SFX.setVolume(settings.volume);
   if ((k === 'time' || k === 'weather') && APP.worldId) applyTime();
   if (k === 'quality' || k === 'battery') applyQuality();
+  if (k === 'potato') potApply();
   if (k === 'debris') resizeRubble();
   if (k === 'police' && settings.police === 'off') resetWanted();
   if (k === 'guns' && settings.guns === 'off') selectWeapon(0);
@@ -14478,7 +14885,7 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 function boot() {
-  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
+  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); potApply(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
   // map previews
   for (const card of $$('.mapcard')) {
     if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it
@@ -14992,8 +15399,9 @@ function voxMaterial(s, tex, rest) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'attribute vec2 aVx;\nattribute float aHide;\nvarying float vFacade;\nuniform vec4 uSecBox[4];\nuniform vec4 uSecUV[4];\nuniform float uSecY[4];\nuniform vec2 uRoof[4];\nuniform vec3 uRest;\n' + sh.vertexShader.replace('#include <uv_vertex>', VOX_UV_GLSL).replace('#include <begin_vertex>', VOX_HIDE_GLSL);
     sh.fragmentShader = 'varying float vFacade;\n' + sh.fragmentShader.replace('#include <map_fragment>', VOX_MAP_GLSL).replace('#include <emissivemap_fragment>', VOX_EMIS_GLSL);
+    potPatch(sh, null);   // potato mode (69p-potato.js)
   };
-  m.customProgramCacheKey = () => 'vox-' + tex;
+  m.customProgramCacheKey = () => 'vox-' + tex + potKey();
   return m;
 }
 // hide parts of the building's normal mesh: at first only the walls themselves (the blocks wear the same facade);
@@ -15958,7 +16366,7 @@ function buildPlaneModel(type, col, trim) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const add = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; o.receiveShadow = true; body.add(o); return o; };
   const cyl = (r0, r1, len, seg, tipFwd) => { const g = new THREE.CylinderGeometry(r0, r1, len, seg || 12); g.rotateX(tipFwd ? Math.PI / 2 : -Math.PI / 2); return g; };
-  const wheel = (x, y, z, r) => { const g = new THREE.CylinderGeometry(r, r, 0.2, 12); g.rotateZ(Math.PI / 2); add(g, M.tyre, x, y, z); add(new THREE.BoxGeometry(0.08, y + 0.7, 0.12), M.metal, x, y + (y + 0.7) / 2 - 0.05, z); };
+  const wheel = (x, y, z, r) => { const g = new THREE.CylinderGeometry(r, r, 0.2, 12); g.rotateZ(Math.PI / 2); add(g, M.tyre, x, y, z).userData.gear = true; add(new THREE.BoxGeometry(0.08, y + 0.7, 0.12), M.metal, x, y + (y + 0.7) / 2 - 0.05, z).userData.gear = true; };
   let prop = null, flame = null;
   if (type === 'sparrow') {
     add(new THREE.BoxGeometry(1.3, 1.35, 3.0), paint, 0, 1.55, 0.6);
@@ -16004,8 +16412,8 @@ class Plane {
     this.m = buildPlaneModel(spot.type, spot.col, spot.trim); scene.add(this.m.root); this.sync();
   }
   sync() {
-    const r = this.m.root; r.position.set(this.x, this.y, this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');
-    if (this.m.gear) this.m.gear.visible = this.ground || this.wreck || this.y - heightAt(this.x, this.z) < 35;   // airliners fold their gear away once they're up
+    const r = this.m.root; r.position.set(this.x, this.y - (this.wreck ? this.belly || 0 : 0), this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');   // a wreck lies on its belly, gear folded
+    if (this.m.gear) this.m.gear.visible = !this.wreck && (this.ground || this.y - heightAt(this.x, this.z) < 35);   // airliners fold their gear away once they're up
     this.h = this.yaw; this.vx = this.V.x; this.vz = this.V.z; this.vy = this.V.y; this.speed = this.V.length(); this.vf = this.speed;
   }
   remove() { scene.remove(this.m.root); this.m.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const i = PLANES.list.indexOf(this); if (i >= 0) PLANES.list.splice(i, 1); }
@@ -16144,6 +16552,93 @@ function planeRayHit(pl, ox, oy, oz, dx, dy, dz, far) {
   let t = -1; for (const h of _plHits) if (h.distance < far && (t < 0 || h.distance < t)) t = h.distance;
   _plHits.length = 0; return t;
 }
+// ---------- wrecks: crumpling, falling, clearing away ----------
+// the plane's own box (in its own frame, wheels at 0), for where a hit from some direction lands first
+const _wbB = new THREE.Box3(), _wbM = new THREE.Matrix4(), _wbV = new THREE.Vector3(), _wbD = new THREE.Vector3(), _wbF = new THREE.Frustum(), _wbP = new THREE.Matrix4(), _wbS = new THREE.Sphere();
+function planeLocalBox(pl) {
+  if (pl._bb) return pl._bb;
+  const root = pl.m.root, B = new THREE.Box3(); root.updateMatrixWorld(true); _wbM.copy(root.matrixWorld).invert();
+  root.traverse(o => {   // from the points themselves (a model's stored box can be padded out, so it's never culled too early), wheels left out
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.gear) return;
+    for (let q = o; q; q = q.parent) if (q === pl.m.gear) return;
+    _wbP.multiplyMatrices(_wbM, o.matrixWorld); const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 3000));
+    for (let i = 0; i < a.count; i += st) B.expandByPoint(_wbV.fromBufferAttribute(a, i).applyMatrix4(_wbP));
+  });
+  if (B.isEmpty()) B.set(new THREE.Vector3(-pl.def.span / 2, 0, -pl.def.len / 2), new THREE.Vector3(pl.def.span / 2, 3, pl.def.len / 2));
+  return (pl._bb = B);
+}
+// how far the belly sits above the wheels (the gear folds when it's wrecked), and how far over a wreck can lie without a wing in the ground
+function planeBelly(pl) {
+  const root = pl.m.root, gear = pl.m.gear; let lo = Infinity; root.updateMatrixWorld(true); _wbM.copy(root.matrixWorld).invert();
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.gear) return;
+    for (let q = o; q; q = q.parent) if (q === gear) return;
+    _wbP.multiplyMatrices(_wbM, o.matrixWorld); const a = o.geometry.attributes.position, st = Math.max(1, Math.floor(a.count / 2000));
+    for (let i = 0; i < a.count; i += st) lo = Math.min(lo, _wbV.fromBufferAttribute(a, i).applyMatrix4(_wbP).y);
+  });
+  return Number.isFinite(lo) ? clamp(lo, 0, 6) : 0;
+}
+function planeRest(pl) { const b = (pl.belly || 0) * 0.9 + 0.35; return [Math.min(0.5, Math.atan2(b, pl.def.span / 2)), Math.min(0.25, Math.atan2(b, pl.def.len / 2))]; }
+// fold the metal in round a world point, pushed along a direction (unit), by an impact speed e (m/s)
+function planeCrumple(pl, wx, wy, wz, dx, dy, dz, e) {
+  const D = pl.def, R = clamp(D.len * 0.16 + e * 0.04, 1.4, 9), depth = clamp(e * 0.035, 0.25, Math.max(0.8, D.len * 0.11));
+  pl.sync(); pl.m.root.updateMatrixWorld(true);
+  pl.m.root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.isInstancedMesh) return;
+    if (!o.userData.ownGeo) { o.geometry = o.geometry.clone(); o.userData.ownGeo = true; }   // its own copy to bend
+    _wbM.copy(o.matrixWorld).invert(); const sc = o.matrixWorld.getMaxScaleOnAxis() || 1;
+    _wbV.set(wx, wy, wz).applyMatrix4(_wbM); _wbD.set(dx, dy, dz).transformDirection(_wbM);
+    const r = R / sc, r2 = r * r, dp = depth / sc, g = o.geometry, a = g.attributes.position.array, cx = _wbV.x, cy = _wbV.y, cz = _wbV.z;
+    let any = false;
+    for (let i = 0; i < a.length; i += 3) {
+      const ex = a[i] - cx, ey = a[i + 1] - cy, ez = a[i + 2] - cz, d2 = ex * ex + ey * ey + ez * ez; if (d2 > r2) continue;
+      let f = 1 - Math.sqrt(d2) / r; f = f * f * (3 - 2 * f);
+      const h = _hash(a[i], a[i + 1], a[i + 2]), amt = dp * f * (0.6 + h * 0.8);
+      a[i] += _wbD.x * amt + (h - 0.5) * amt * 0.5; a[i + 1] += _wbD.y * amt + (_hash(a[i + 2], a[i], 1) - 0.5) * amt * 0.5; a[i + 2] += _wbD.z * amt + (_hash(1, a[i + 1], a[i]) - 0.5) * amt * 0.5; any = true;
+    }
+    if (any) { g.attributes.position.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); }
+  });
+  pl._hm = null;   // the bullet hitbox follows the new shape
+}
+// a hit from a direction (the way it was going): it lands on the part that meets it first, and a wing or two bends too
+function planeCrumpleToward(pl, dx, dy, dz, e) {
+  const B = planeLocalBox(pl), c = Math.cos(pl.yaw), s = Math.sin(pl.yaw);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c, hx = (B.max.x - B.min.x) / 2, hy = (B.max.y - B.min.y) / 2, hz = (B.max.z - B.min.z) / 2;
+  const px = (B.max.x + B.min.x) / 2 + lx * hx, py = (B.max.y + B.min.y) / 2 + dy * hy, pz = (B.max.z + B.min.z) / 2 + lz * hz;
+  const by = pl.y - (pl.wreck ? pl.belly || 0 : 0), w = (x, y, z, k, ddx, ddy, ddz) => planeCrumple(pl, pl.x + x * c + z * s, by + y, pl.z - x * s + z * c, ddx, ddy, ddz, e * k);
+  w(px, py, pz, 1, dx, dy, dz);
+  for (let k = 0; k < 2; k++) { const side = Math.random() < 0.5 ? -1 : 1; w(side * hx * rand(0.6, 0.95), (B.max.y + B.min.y) / 2, (B.max.z + B.min.z) / 2 + rand(-0.3, 0.3) * hz, 0.45, 0, -0.7, -0.7); }
+}
+// falling: gravity, a tumble, walls stop it going sideways; it lands on the ground or a roof and folds again
+function planeWreckFall(pl, dt) {
+  const V = pl.V; V.y -= GRAV * dt; const k = Math.exp(-0.3 * dt); V.x *= k; V.z *= k;
+  pl.x += V.x * dt; pl.y += V.y * dt; pl.z += V.z * dt;
+  pl.roll += pl.spinR * dt; pl.pitch = clamp(pl.pitch + pl.spinP * dt, -1.1, 1.1); pl.yaw += pl.spinY * dt;
+  if (Math.random() < 0.7) FX.smoke.emit(pl.x + rand(-1, 1), pl.y + 1.5, pl.z + rand(-1, 1), rand(-0.3, 0.3), rand(0.5, 1.5), rand(-0.3, 0.3), rand(2, 4), rand(1.5, 3), COL.dark, 0.55, -0.1, 0.25, 1.1, 4);
+  const h = planeHit(pl);
+  if (h) {   // against a wall: out the nearest side, and it bounces off weakly (sitting on a lower roof edge, it just slides)
+    const b = h.b, e0 = h.x - b.x0, e1 = b.x1 - h.x, e2 = h.z - b.z0, e3 = b.z1 - h.z, m = Math.min(e0, e1, e2, e3);
+    if (m < b.h - h.y) {
+      const nx = m === e0 ? -1 : m === e1 ? 1 : 0, nz = nx ? 0 : m === e2 ? -1 : 1, vn = V.x * nx + V.z * nz;
+      pl.x += nx * (m + 0.05); pl.z += nz * (m + 0.05); if (vn < 0) { V.x -= 1.2 * vn * nx; V.z -= 1.2 * vn * nz; }
+    }
+  }
+  const water = W.waters && waterAt(pl.x, pl.z), g = water ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+  if (pl.y > g) return;
+  const imp = -V.y; pl.y = g; pl.fall = false; pl.ground = true; pl.wreckT = GT;
+  const [rl, pm] = planeRest(pl); pl.roll = clamp(wrapA(pl.roll), -rl, rl); pl.pitch = clamp(pl.pitch, -pm, pm * 0.8);   // it ends up lying on its belly, folded
+  if (water) { splash(pl.x, pl.z, 12); SFX.splashBig(0.8); pl.sinkT = 0; V.set(0, 0, 0); return; }
+  if (imp > 4) planeCrumpleToward(pl, V.x / imp * 0.3, -1, V.z / imp * 0.3, imp);
+  V.set(0, 0, 0);
+  if (imp > 9) explode(pl.x, g + 1, pl.z, pl.def.kind === 'jet' ? 2 : 1.5, pl.byPlayer ? 'hero' : null, null, false);
+  else SFX.thud(clamp(imp * 2, 3, 12), pl.x, pl.z);
+  for (let q = 0; q < 3; q++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(20, 35), g > heightAt(pl.x, pl.z) + 1 ? g : undefined);
+}
+// is any of it on screen?
+function planeSeen(pl) {
+  _wbP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _wbF.setFromProjectionMatrix(_wbP);
+  _wbS.center.set(pl.x, pl.y + 1.5, pl.z); _wbS.radius = Math.max(pl.def.len, pl.def.span) * 0.6; return _wbF.intersectsSphere(_wbS);
+}
 function damagePlane(pl, dmg, src) {
   if (pl.wreck || dmg <= 0 || godPlaneSafe(pl)) return;
   pl.hp -= dmg; if (isPlayerSrc(src)) pl.lastPlayerHit = GT;
@@ -16152,19 +16647,29 @@ function damagePlane(pl, dmg, src) {
 function damagePlanesAt(x, y, z, R, power, src) {
   for (const pl of PLANES.list) { if (pl.wreck || pl.remote) continue; const d = Math.hypot(pl.x - x, pl.y + 1.4 - y, pl.z - z); if (d < R) damagePlane(pl, (1 - d / R) * 80 * power, src); }
 }
-function crashPlane(pl, src, water) {
+function crashPlane(pl, src, water, hit) {
   if (pl.wreck) return;
   if (godPlaneSafe(pl)) { godPlaneSave(pl, water); return; }   // god mode, plane damage off
-  pl.wreck = true; pl.dead = true; pl.T = 0; const s = pl.V.length();
+  pl.belly = planeBelly(pl); pl.wreck = true; pl.dead = true; pl.T = 0; const V = pl.V, s = V.length();
+  pl.m.root.traverse(o => { if (o.userData.gear) o.visible = false; }); if (pl.m.gear) pl.m.gear.visible = false;   // the gear folds under it
   const pilot = pl === G.plane;
   if (water) { splash(pl.x, pl.z, 14); SFX.splashBig(1); pl.sinkT = 0; }
   else {
     explode(pl.x, pl.y + 1.2, pl.z, pl.def.kind === 'jet' ? 3.2 : 2.4, pilot || pl.byPlayer ? 'hero' : src, null, s > 45);
-    for (let k = 0; k < 4; k++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(25, 45));
     pl.m.root.traverse(o => { if (o.isMesh && o.material !== PLANES.mats.glass) o.material = PLANES.mats.burnt; });
     if (pl.m.prop) pl.m.prop.visible = false; if (pl.m.flame) pl.m.flame.visible = false;
+    // the metal folds where it hit, like a car's (harder hits fold deeper), and the rest gets bent about
+    if (s > 3) { const u = 1 / s; if (hit) planeCrumple(pl, hit.x, hit.y, hit.z, V.x * u, V.y * u, V.z * u, s); else planeCrumpleToward(pl, V.x * u, V.y * u, V.z * u, s); }
   }
-  pl.V.set(0, 0, 0); pl.ground = true; pl.roll = rand(-0.4, 0.4); pl.pitch = rand(-0.15, 0.1); pl.wreckT = GT;
+  pl.wreckT = GT; pl.ground = true;
+  if (!water && pl.y > Math.max(planeGround(pl), roofAt(pl.x, pl.z, pl.y + 1)) + 1.5) {   // came apart in the air (a tower, a missile): it falls, tumbling, with what speed it had left
+    if (hit) { V.x *= -0.12; V.z *= -0.12; } else { V.x *= 0.4; V.z *= 0.4; }
+    V.y = Math.min(V.y * 0.4, 2); pl.ground = false; pl.fall = true;
+    pl.spinR = rand(-1.6, 1.6); pl.spinP = rand(-0.7, 0.3); pl.spinY = rand(-0.5, 0.5);
+  } else {
+    const [rl, pm] = planeRest(pl); V.set(0, 0, 0); pl.roll = rand(-rl, rl); pl.pitch = rand(-pm, pm * 0.6);
+    if (!water) for (let k = 0; k < 4; k++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(25, 45));
+  }
   if (pilot) { if (godOn()) GOD.ejectPl = pl; else playerDown('wasted', water ? 'You ditched the plane in the water' : 'You crashed the plane'); }
 }
 // does any part of the plane touch a building, pole or tree?
@@ -16216,9 +16721,9 @@ function stepPlane(pl, dt) {
     if (!I.pitch) pr -= pl.pitch * 0.45;   // eases back toward level flight
     if (pl.dead) { pr -= 0.25; pl.roll += Math.sin(GT * 1.3 + pl.x) * 0.4 * dt; }
     pl.pitch = clamp(pl.pitch + pr * dt, -D.pitchMax * 1.1, D.pitchMax);
-    // keep the fight inside the map: past the edge the plane banks back toward the middle
+    // keep the fight inside the map: past the edge the plane banks back toward the middle (the glowing wall in 62e-edge.js shows where)
     const B = W.bounds, out = Math.max(B.x0 - pl.x, pl.x - B.x1, B.z0 - pl.z, pl.z - B.z1);
-    if (out > 120) { const to = Math.atan2((B.x0 + B.x1) / 2 - pl.x, (B.z0 + B.z1) / 2 - pl.z); const e = wrapA(to - pl.yaw); pl.yaw += clamp(e, -0.6, 0.6) * dt * (out > 260 ? 2 : 0.8); if (pl === G.plane && (!pl.warnT || GT - pl.warnT > 4)) { pl.warnT = GT; feed('Leaving the area: turning back', 'red'); } }
+    if (out > EDGE_OUT) { const to = Math.atan2((B.x0 + B.x1) / 2 - pl.x, (B.z0 + B.z1) / 2 - pl.z); const e = wrapA(to - pl.yaw); pl.yaw += clamp(e, -0.6, 0.6) * dt * (out > 260 ? 2 : 0.8); if (pl === G.plane && (!pl.warnT || GT - pl.warnT > 4)) { pl.warnT = GT; feed('Leaving the area: turning back', 'red'); } }
   }
   pl.x += V.x * dt; pl.y += V.y * dt; pl.z += V.z * dt;
   if (!pl.ground) {
@@ -16238,7 +16743,7 @@ function stepPlane(pl, dt) {
     if (h) {
       if (pl.ground && s < 16) { pl.x -= V.x * dt * 2; pl.z -= V.z * dt * 2; pl.gs = 0; V.set(0, 0, 0); damagePlane(pl, s * 2); SFX.thud(s, pl.x, pl.z); }
       else if (h.b.brk && !h.b.struct && !pl.ground && s > 18) { const o = h.b.brk; brkBreak(h.b, V.x / s, V.z / s, s * 0.6, pl === G.plane || pl.byPlayer); damagePlane(pl, o.tough * (o.tree ? 1.2 : 2.5)); V.multiplyScalar(o.tree ? 0.97 : 0.9); }
-      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false); return; }
+      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false, h); return; }
     }
   }
 }
@@ -16261,10 +16766,10 @@ function planeObstacles(pl) {
   const D = pl.def, fx = Math.sin(pl.yaw), fz = Math.cos(pl.yaw), s = pl.V.length();
   for (const [, o] of D.fus) {
     const cx = pl.x + fx * o, cz = pl.z + fz * o, r = D.fusR;
-    if (G.onFoot && HERO.p && !HERO.p.rag) { const p = HERO.p, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r + 0.35 && p.y < pl.y + 2.6) { const k = (r + 0.35 - d) / (d || 1); p.x += dx * k; p.z += dz * k; } }
+    if (G.onFoot && HERO.p && !HERO.p.rag) { const p = HERO.p, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz); if (d < r + 0.35 && p.y < pl.y + 2.6 && p.y + 1.8 > pl.y + 0.4) { const k = (r + 0.35 - d) / (d || 1); p.x += dx * k; p.z += dz * k; } }
     for (const v of VEH.list) {
       const dx = v.x - cx, dz = v.z - cz, d = Math.hypot(dx, dz), rr = r + v.halfW + 0.3;
-      if (d > rr || v.y > pl.y + 2.4) continue;
+      if (d > rr || v.y > pl.y + 2.4 || pl.y + 0.4 > v.y + (v.height || 1.5)) continue;   // only what's level with the fuselage: a plane flying over a car doesn't touch it
       const nx = dx / (d || 1), nz = dz / (d || 1), pen = rr - d; v.x += nx * pen; v.z += nz * pen;
       const rel = (v.vx - pl.V.x) * nx + (v.vz - pl.V.z) * nz;
       if (rel < 0) { v.vx -= nx * rel * 1.2; v.vz -= nz * rel * 1.2; if (-rel > 8) { damageVehicle(v, -rel * 3, pl.pilot ? 'hero' : null); damagePlane(pl, -rel * 1.5, v.kind === 'player' ? 'hero' : null); vehicleImpact(v, -rel, cx + nx * r, v.y + 0.6, cz + nz * r); } }
@@ -16315,8 +16820,18 @@ function updatePlanes(dt) {
     if (pl !== G.plane) { pl.in.thr = -1; pl.in.turn = 0; pl.in.pitch = 0; }
     pl.age += dt;
     if (pl.wreck) {
-      if (pl.sinkT != null) { pl.sinkT += dt; pl.y -= dt * 0.8; if (pl.sinkT > 6) pl.m.root.visible = false; }
-      else if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
+      if (pl.sinkT != null) { pl.sinkT += dt; pl.y -= dt * 0.8; if (pl.sinkT > 6) { pl.m.root.visible = false; pl.despawn = pl !== G.plane; } }
+      else if (pl.fall) planeWreckFall(pl, dt);
+      else if (pl.goneT != null) { pl.goneT += dt; pl.y -= dt * 0.9; if (pl.goneT > 3) pl.despawn = true; }   // sinks out of sight, then it's gone
+      else {
+        if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
+        if ((pl.chkT = (pl.chkT || 0) + dt) > 0.2) {   // what it's lying on went (a floor, a roof, a building coming down): it falls again
+          pl.chkT = 0; const g = W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+          if (pl.y > g + 0.4) { pl.fall = true; pl.ground = false; pl.V.set(0, 0, 0); pl.spinR = rand(-0.5, 0.5); pl.spinP = rand(-0.3, 0.2); pl.spinY = rand(-0.2, 0.2); }
+        }
+        const age = GT - pl.wreckT;   // a wreck burns out and is cleared away: at once when you're not looking, after a minute anyway
+        if (pl !== G.plane && age > 25 && (age > 60 || !planeSeen(pl))) { if (planeSeen(pl)) pl.goneT = 0; else pl.despawn = true; }
+      }
       pl.sync(); continue;
     }
     const parked = pl.ground && !pl.pilot && Math.abs(pl.gs) < 0.05 && pl.T < 0.01;
@@ -16353,7 +16868,7 @@ function updatePlanes(dt) {
       g.plane = null; g.m.visible = true; for (const b of g.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
     }
   }
-  for (const pl of [...PLANES.list]) if (pl.wreck && GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)) pl.remove();
+  for (const pl of [...PLANES.list]) if (pl.wreck && (pl.despawn || (GT - pl.wreckT > 90 && (!F || Math.hypot(F.x - pl.x, F.z - pl.z) > 160)))) pl.remove();
 }
 // arms up holding the parachute lines
 function chutePose(p) {
@@ -16364,6 +16879,61 @@ function chutePose(p) {
     const ex = sx * 0.12 * s, ey = 0.26 * s; P[el * 3] = X + ex * c; P[el * 3 + 1] = Y + ey; P[el * 3 + 2] = Z - ex * sn;
     const hx = sx * 0.16 * s, hy = 0.54 * s; P[hd * 3] = X + hx * c; P[hd * 3 + 1] = Y + hy; P[hd * 3 + 2] = Z - hx * sn;
   }
+}
+// =====================================================================
+//  THE EDGE OF THE MAP, FOR PILOTS. A plane that flies 120 m past the edge of the map is turned back toward the
+//  middle (62-air.js). In the air that line is now something you can see: a glowing, striped wall that fades in
+//  as you fly toward it (and only near where you are), a warning before you get there, and a dashed red line on
+//  the minimap.
+// =====================================================================
+const EDGE_OUT = 120;   // how far past the map's edge a plane is turned back
+const EDGE = { mesh: null, world: null, warnT: -9, H: 900 };
+function edgeBox() { const B = W.bounds; return { x0: B.x0 - EDGE_OUT, x1: B.x1 + EDGE_OUT, z0: B.z0 - EDGE_OUT, z1: B.z1 + EDGE_OUT }; }
+const EDGE_VS = `varying vec3 vW; varying vec2 vU;
+void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+// orange and red stripes sliding along, a grid every 40 m, brightest where you're closest and fading out with height
+const EDGE_FS = `uniform vec3 uP; uniform float uT, uA, uH; varying vec3 vW; varying vec2 vU;
+void main() {
+  float near = 1.0 - smoothstep(90.0, 700.0, distance(vW, uP));
+  float stripe = step(0.5, fract((vU.x + vU.y) / 26.0 - uT * 0.25));
+  float grid = max(step(0.95, fract(vU.x / 40.0)), step(0.95, fract(vU.y / 40.0)));
+  vec3 c = mix(vec3(1.0, 0.18, 0.08), vec3(1.0, 0.62, 0.1), stripe) + grid * 0.35;
+  float a = uA * near * (0.07 + 0.13 * stripe + 0.42 * grid) * (1.0 - smoothstep(uH * 0.6, uH, vU.y));
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(c, a);
+}`;
+function edgeMake() {
+  const E = edgeBox(), H = EDGE.H, pos = [], uv = [];
+  const wall = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); pos.push(ax, 0, az, bx, 0, bz, bx, H, bz, ax, 0, az, bx, H, bz, ax, H, az); uv.push(0, 0, L, 0, L, H, 0, 0, L, H, 0, H); };
+  wall(E.x0, E.z0, E.x1, E.z0); wall(E.x1, E.z0, E.x1, E.z1); wall(E.x1, E.z1, E.x0, E.z1); wall(E.x0, E.z1, E.x0, E.z0);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mat = new THREE.ShaderMaterial({ uniforms: { uP: { value: new THREE.Vector3() }, uT: { value: 0 }, uA: { value: 0 }, uH: { value: H } }, vertexShader: EDGE_VS, fragmentShader: EDGE_FS,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending });
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 5; m.visible = false; return m;
+}
+// how far the plane is from the turn-back line (negative: past it), and which way is out
+function edgeDist(x, z) {
+  const E = edgeBox(), d = [[x - E.x0, -1, 0], [E.x1 - x, 1, 0], [z - E.z0, 0, -1], [E.z1 - z, 0, 1]];
+  let best = d[0]; for (const e of d) if (e[0] < best[0]) best = e; return best;
+}
+function edgeUpdate(dt) {
+  const pl = G.plane, fly = !!pl && !pl.ground && !pl.wreck && !!W && !!W.bounds && APP.mode === 'game';
+  if (EDGE.world !== W) { if (EDGE.mesh) { scene.remove(EDGE.mesh); EDGE.mesh.geometry.dispose(); EDGE.mesh.material.dispose(); } EDGE.mesh = null; EDGE.world = W; }
+  if (!fly) { if (EDGE.mesh) { const u = EDGE.mesh.material.uniforms.uA; u.value = Math.max(0, u.value - dt * 2); EDGE.mesh.visible = u.value > 0; } return; }
+  const [d, ox, oz] = edgeDist(pl.x, pl.z);
+  if (d > 900 && !(EDGE.mesh && EDGE.mesh.visible)) return;   // nowhere near it
+  if (!EDGE.mesh) { EDGE.mesh = edgeMake(); scene.add(EDGE.mesh); }
+  const U = EDGE.mesh.material.uniforms;
+  U.uP.value.set(pl.x, pl.y, pl.z); U.uT.value = GT; U.uA.value = Math.min(1, U.uA.value + dt * 2); EDGE.mesh.visible = true;
+  // heading for it: say so before the plane gets turned round
+  const toward = (pl.V.x * ox + pl.V.z * oz) > 5;
+  if (pl === G.plane && toward && d < 320 && d > 0 && GT - EDGE.warnT > 6) { EDGE.warnT = GT; feed(`Edge of the map ${Math.round(d)} m ahead: the glowing wall is as far as you can fly`, 'red'); }
+}
+// the turn-back line on the minimap, while flying (drawn in map coordinates; s is pixels per metre)
+function edgeMinimap(g, s) {
+  if (!G.plane || !W.bounds) return;
+  const E = edgeBox(); g.save(); g.strokeStyle = '#ff5a3a'; g.lineWidth = 3 / s; g.setLineDash([12 / s, 7 / s]);
+  g.strokeRect(E.x0, E.z0, E.x1 - E.x0, E.z1 - E.z0); g.restore();
 }
 // Jet airliners: CC0 "Low Poly Passenger Jet" and "Private Jet" (plain liveries), and the CC0 wide-body "Jumbo Jet",
 // all from opengameart.org, converted by the build tools. p: int16 positions (2 mm), i: uint16 indices, uv: uint16, m: role per triangle
@@ -17035,7 +17605,7 @@ function spawnKey(e) {
 // =====================================================================
 //  GOD MODE: chosen on the main menu. You can't be hurt, wasted or busted, guns never run dry, and the God menu
 //  (F1, the GOD button, or the pause menu) spawns any car, bike, tank, plane, helicopter, gun, item or person,
-//  plus a bit of chaos. Its switches: whether your car and your plane take damage, and bombing mode, where any car
+//  plus a bit of chaos. Its switches: whether your car and your plane take damage, bottomless nitro and thruster air, and bombing mode, where any car
 //  you get into is down to 1 HP and goes up the moment it hits anything. When your ride blows up or your plane
 //  crashes, you're thrown clear without a scratch.
 // =====================================================================
@@ -17165,6 +17735,7 @@ function godGun(i) {
 }
 function godPeople(n, kind) {
   const F = PF(); if (!F) return;
+  const here = godRoofHere(); if (here != null) return godRoofPeople(n, kind, here);   // up on a roof: they go on it, with you
   let made = 0;
   for (let k = 0; k < n * 3 && made < n; k++) {
     const a = rand(0, TAU), r = n > 1 ? rand(3, 10) : 0, c = godAhead(5), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
@@ -17173,6 +17744,47 @@ function godPeople(n, kind) {
     p.h = Math.atan2(F.x - x, F.z - z); made++;
   }
   feed(made ? `Spawned ${made === 1 ? 'a person' : made + ' people'}` : 'Nobody to spawn right now', made ? 'green' : 'red');
+}
+// ---------- people on rooftops ----------
+// the height of the roof you're standing on (on foot, well up off the ground)
+function godRoofHere() {
+  const p = HERO.p; if (!G.onFoot || !p || p.rag || p.y < heightAt(p.x, p.z) + 2 || !roofHere(p.x, p.z, p.y)) return null;
+  return p.y;
+}
+// the building you're looking at: the first one the middle of the screen runs into (close enough for people to stay about)
+const _grq = [], _grv = new THREE.Vector3();
+function godRoofLook() {
+  const o = camera.position, d = camera.getWorldDirection(_grv);
+  for (let t = 1.5; t < 175; t += 0.5) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    if (y < heightAt(x, z) - 0.1) return null;   // the ground came first
+    W.boxGrid.query(x - 0.1, z - 0.1, x + 0.1, z + 0.1, _grq);
+    for (const b of _grq) if (!b.gone && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y <= b.h + 0.3 && (b.y0 == null || y >= b.y0 - 0.3) && b.h > heightAt(x, z) + 2.5) {
+      const top = roofAt(x, z, 1e6);   // the top of the building there
+      return { y: top, x: x - d.x * 0.5, z: z - d.z * 0.5 };
+    }
+  }
+  return null;
+}
+// n people on top of a building: where you're looking on it, or around you on the roof you're on
+function godRoofPeople(n, kind, here) {
+  let cx, cz, y;
+  if (here != null) { const p = HERO.p; y = here; cx = p.x + Math.sin(p.h) * 2.5; cz = p.z + Math.cos(p.h) * 2.5; }
+  else { const L = godRoofLook(); if (!L) { feed('Look at a building (within about 170 m) to put people on its roof', 'red'); return; } y = L.y; cx = L.x; cz = L.z; }
+  const F = PF(), spots = [];
+  for (let k = 0; k < 400 && spots.length < n; k++) {   // open roof near there, back from the edge
+    const r = k < 8 ? rand(0, 1.5) : rand(0, 4 + k * 0.08), a = rand(0, TAU), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    if (!roofSafe(x, z, y, 0.8) || roofAt(x, z, 1e6) > y + 0.2) continue;
+    if (here != null && Math.hypot(x - HERO.p.x, z - HERO.p.z) < 0.9) continue;
+    if (spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 0.8)) continue;
+    spots.push([x, z]);
+  }
+  let made = 0;
+  for (const [x, z] of spots) {
+    const p = spawnPedAt(x, z, kind || 'civ'); if (!p) break;
+    p.y = y; p.roofY = y; p.tx = x; p.tz = z; p.rwT = GT + rand(0.5, 3); p.h = F ? Math.atan2(F.x - x, F.z - z) : rand(0, TAU); made++;
+  }
+  feed(made ? `${made === 1 ? 'Someone' : made + ' people'} up on the roof, ${Math.round(y - heightAt(cx, cz))} m up. Throw them off (G) and they splat` : 'No room up there', made ? 'green' : 'red');
 }
 function godCarRain() {
   const F = PF(); if (!F) return;
@@ -17229,8 +17841,10 @@ function godTabs() {
     { name: 'Cash', sub: '+$10,000', go: () => addCash(10000, 'god mode') }
   );
   T.people.items.push(
-    { name: 'A person', sub: 'Right in front of you', go: () => godPeople(1, 'civ') },
-    { name: 'A crowd', sub: '12 people', go: () => godPeople(12, 'civ') }
+    { name: 'A person', sub: 'Right in front of you (on the roof with you, if you\'re up on one)', go: () => godPeople(1, 'civ') },
+    { name: 'A crowd', sub: '12 people', go: () => godPeople(12, 'civ') },
+    { name: 'Someone on a rooftop', sub: 'On top of the building you\'re looking at', go: () => godRoofPeople(1, 'civ') },
+    { name: 'Rooftop crowd', sub: '8 people on top of the building you\'re looking at', go: () => godRoofPeople(8, 'civ') }
   );
   T.chaos.items.push(
     { name: 'Explosion', sub: '20 m ahead', go: () => { const s = godAhead(20); explode(s.x, heightAt(s.x, s.z) + 1, s.z, 2.2, 'hero'); } },
@@ -17245,6 +17859,8 @@ function godTabs() {
 const GOD_SWITCHES = [
   ['godCarDmg', 'Car damage', 'Off: the car you drive can\'t be hurt'],
   ['godPlaneDmg', 'Plane damage', 'Off: the plane you fly can\'t crash'],
+  ['godNitro', 'Infinite nitro', 'Your car\'s nitro never runs out'],
+  ['godAir', 'Infinite air', 'The Roadster\'s and Volt RR\'s thrusters never run dry: fly as long as you like'],
   ['godBomb', 'Bombing mode', 'Any car you get in has 1 HP and blows up when it hits something'],
   ['godRide', 'Put me in it', 'Spawned cars and aircraft: you start in them (aircraft in the air)']
 ];
@@ -17311,6 +17927,7 @@ function netHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 
 function initNet() {
   NET.tags = $('#tags');
   NET.nick = String(store.get('havoc.nick', '') || '').slice(0, 16);
+  verPoll();
   const cl = window.claude;
   if (!cl || typeof cl.use !== 'function') { initOnlinePanel(); return; }   // a self-hosted copy plays online through PeerJS
   (async () => {
@@ -17322,7 +17939,11 @@ function initNet() {
 }
 function netStart(room, user) {
   NET.room = room; NET.user = user; NET.on = true; NET.lobby = []; NET.me = null;
-  room.onPeers(ch => { if (NET.room !== room) return; NET.lobby = ch.peers; for (const p of ch.peers) if (p.sameTab) NET.me = p.peer; netChip(); }, () => { });
+  room.onPeers(ch => {
+    if (NET.room !== room) return;
+    try { NET.lobby = ch.peers; for (const p of ch.peers) { if (p.sameTab) NET.me = p.peer; else if (p.presence && p.presence.pid) verSeen(p.presence.gv, chatClean(p.presence.nm) || 'Someone in this room', p.peer); } netChip(); } catch (e) { netErr('lobby', e); }
+  }, () => { });
+  room.presence({ gv: GAME_VER }).catch(() => { });
   netChip();
   if (W) netJoinMap();
 }
@@ -17333,7 +17954,7 @@ function netStop() {
 async function netJoinMap() {
   if (!NET.on || !W) return;
   const name = 'havoc-' + APP.worldId;
-  NET.room.presence({ m: APP.worldId, pid: ME.pid, nm: NET.nick || null, menu: null }).catch(() => { });
+  NET.room.presence({ m: APP.worldId, pid: ME.pid, nm: NET.nick || null, menu: null, gv: GAME_VER }).catch(() => { });
   if (NET.R && NET.R.name === name) return;
   if (NET.R) { const old = NET.R; NET.R = null; old.leave().catch(() => { }); }
   netClearPlayers();
@@ -17351,22 +17972,56 @@ function netWorldLoaded() { for (const N of NET.players.values()) { N.av = null;
 
 // ---------- incoming ----------
 function netOnPeers(ch) {
-  for (const p of ch.left) { const N = NET.players.get(p.peer); if (N) { feed(`${N.name} left`, 'blue'); netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(p.peer); } }
-  for (const p of ch.peers) {
-    if (p.sameTab) { NET.me = p.peer; continue; }
-    const s = p.presence; if (!s || s.v !== 1) continue;
-    if (s.pid && s.pid === ME.pid) { netDropPeer(p.peer); continue; }   // you, from another tab or from before a reload: never a second you standing in the street
-    let N = NET.players.get(p.peer);
-    if (!N) {
-      N = { peer: p.peer, by: p.by, color: NET_COLS[netHash(p.peer) % NET_COLS.length], name: 'Player ' + (++NET.num), s: null, rt: 0, x: 0, y: 0, z: 0, h: 0, av: null, avKind: null, ci: null, fresh: true, lastFx: netMaxSeq(s.fx), tag: null, chute: null, named: false };
-      NET.players.set(p.peer, N); netMakeTag(N);
-    }
-    if (N.s !== s) { N.s = s; N.rt = performance.now(); if (okPid(s.pid)) { N.pid = s.pid; if (FRIENDS.list[s.pid] && N.name && !N.name.startsWith('Player ') && FRIENDS.list[s.pid].name !== N.name) { FRIENDS.list[s.pid].name = N.name; saveFriends(); } } netReadFx(N, s.fx); netPush(N, s); }
-    if (typeof s.wd === 'string' && s.wd !== N.wdSeen) netApplyWD(N, s);
-    if (!N.named) { N.named = true; netResolveName(N); }
-    else if (!N.profileName && typeof s.nm === 'string') { const nm = s.nm.replace(/[^\p{L}\p{N} _.'-]/gu, '').slice(0, 16).trim(); if (nm && nm !== N.name) { N.name = nm; if (N.tag) N.tag.lastChild.textContent = nm; } }
-  }
+  for (const p of ch.left) { try { const N = NET.players.get(p.peer); if (N) { feed(`${N.name} left`, 'blue'); netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(p.peer); } } catch (e) { NET.players.delete(p.peer); netErr('left', e); } }
+  for (const p of ch.peers) { try { netOnPeer(p); } catch (e) { netErr('peer', e); } }
   netChip();
+}
+function netOnPeer(p) {
+  if (p.sameTab) { NET.me = p.peer; return; }
+  const s = p.presence; if (!s || s.v !== 1) return;
+  if (s.pid && s.pid === ME.pid) { netDropPeer(p.peer); return; }   // you, from another tab or from before a reload: never a second you standing in the street
+  let N = NET.players.get(p.peer);
+  if (!N) {
+    N = { peer: p.peer, by: p.by, color: NET_COLS[netHash(p.peer) % NET_COLS.length], name: 'Player ' + (++NET.num), s: null, rt: 0, x: 0, y: 0, z: 0, h: 0, av: null, avKind: null, ci: null, fresh: true, lastFx: netMaxSeq(s.fx), tag: null, chute: null, named: false };
+    NET.players.set(p.peer, N); netMakeTag(N);
+  }
+  if (N.s !== s) { N.s = s; N.rt = performance.now(); if (okPid(s.pid)) { N.pid = s.pid; if (FRIENDS.list[s.pid] && N.name && !N.name.startsWith('Player ') && FRIENDS.list[s.pid].name !== N.name) { FRIENDS.list[s.pid].name = N.name; saveFriends(); } } netReadFx(N, s.fx); netPush(N, s); }
+  if (typeof s.wd === 'string' && s.wd !== N.wdSeen) netApplyWD(N, s);
+  if (!N.named) { N.named = true; netResolveName(N); }
+  else if (!N.profileName && typeof s.nm === 'string') { const nm = s.nm.replace(/[^\p{L}\p{N} _.'-]/gu, '').slice(0, 16).trim(); if (nm && nm !== N.name) { N.name = nm; if (N.tag) N.tag.lastChild.textContent = nm; } }
+  verSeen(s.gv, N.name, p.peer);
+}
+// ---------- versions ----------
+// Presence stays format v:1 for good. New fields are optional, and none is renamed or removed, so an older copy
+// still sees and draws a newer one (tests/mp.js plays the new build against the last release to make sure).
+// Each copy also says which release it is (gv): a player left on an old tab is told to reload rather than
+// quietly falling out of step, and the website checks version.json for a newer release now and then.
+const VER = { newer: 0, told: new Set(), bar: null, polled: 0 };
+function netErr(where, e) { NET.errN = (NET.errN || 0) + 1; if (NET.errN <= 3) console.error('multiplayer (' + where + ') ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); }
+function verSeen(gv, name, key) {
+  if (!GAME_VER) return;
+  gv = nnum(gv);
+  if (gv > GAME_VER) verNewer(gv);
+  else if (gv < GAME_VER && key && APP.mode === 'game' && !VER.told.has(key)) { VER.told.add(key); feed(`${name} is on an older version of the game${gv ? ' (v' + gv + ')' : ''}: tell them to reload the page`, 'blue'); }
+}
+function verNewer(gv) {
+  if (!(gv > VER.newer)) return; VER.newer = gv;
+  let b = VER.bar;
+  if (!b) {
+    b = VER.bar = document.createElement('div'); b.id = 'updbar'; b.setAttribute('role', 'status');
+    const t = document.createElement('span'), go = document.createElement('button'), x = document.createElement('button');
+    go.type = x.type = 'button'; go.textContent = 'Reload'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Dismiss'); x.className = 'x';
+    go.onclick = () => location.reload(); x.onclick = () => { b.hidden = true; };
+    b.append(t, go, x); document.body.append(b);
+  }
+  b.firstChild.textContent = `Havoc City v${gv} is out (you have v${GAME_VER}). Reload to update.`;
+  b.hidden = false;
+}
+function verPoll() {
+  if (!GAME_VER || location.protocol !== 'https:' || (window.claude && typeof window.claude.use === 'function')) return;
+  const go = () => { const t = Date.now(); if (t - VER.polled < 60000) return; VER.polled = t; fetch('version.json?t=' + t, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && nnum(j.version) > GAME_VER) verNewer(nnum(j.version)); }).catch(() => { }); };
+  setTimeout(go, 30000); setInterval(go, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
 }
 function netDropPeer(peer) { const N = NET.players.get(peer); if (!N) return; netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(peer); }
 async function netResolveName(N) {
@@ -17539,7 +18194,7 @@ function netCfg(c) {
   return o;
 }
 function netState() {
-  const base = { v: 1, m: APP.worldId, ts: Math.round(performance.now()), pid: ME.pid }; if (NET.nick) base.nm = NET.nick;
+  const base = { v: 1, gv: GAME_VER, m: APP.worldId, ts: Math.round(performance.now()), pid: ME.pid }; if (NET.nick) base.nm = NET.nick;
   if (G.plane) {
     const pl = G.plane;
     return Object.assign(base, { md: pl.wreck || G.down ? 'd' : 'p', x: nr2(pl.x), y: nr2(pl.y), z: nr2(pl.z), h: nr2(pl.yaw), vx: nr1(pl.V.x), vy: nr1(pl.V.y), vz: nr1(pl.V.z), pp: nr2(pl.pitch), pr: nr2(pl.roll), T: nr2(pl.T), gnd: pl.ground ? 1 : 0, dead: pl.dead ? 1 : 0, pk: pl.type, pc: pl.spot.col, pt2: pl.spot.trim });
@@ -17574,7 +18229,7 @@ function netSend() {
   NET.hits.clear();
   while (NET.fx.length && t - NET.fx[0].t > (NET.fx[0].e[1] === 'm' ? 6000 : 4000)) { NET.fx.shift(); NET.fxDirty = true; }
   while (NET.fx.length > 14) { let i = NET.fx.findIndex(f => f.e[1] === 't'); if (i < 0 || i >= NET.fx.length - 1) i = NET.fx.findIndex(f => f.e[1] !== 'm'); NET.fx.splice(i >= 0 ? i : 0, 1); NET.fxDirty = true; }
-  const s = APP.mode === 'game' ? netState() : { v: 1, m: APP.worldId, md: 'x', ts: Math.round(t), pid: ME.pid };
+  const s = APP.mode === 'game' ? netState() : { v: 1, gv: GAME_VER, m: APP.worldId, md: 'x', ts: Math.round(t), pid: ME.pid };
   if ((NET.wdDirty && t - NET.wdT > 400) || t - NET.wdT > 5000) { if (APP.mode === 'game' && W && STR.list) { const wd = netWD(); if (wd !== NET.wdLast || NET.wdDirty) { s.wd = wd; NET.wdLast = wd; } } NET.wdDirty = false; NET.wdT = t; }
   if (NET.fxDirty) { s.fx = NET.fx.map(f => f.e); NET.fxDirty = false; }
   if (NET.cfgDirty) { s.cfg = NET.cfg; NET.cfgDirty = false; }
@@ -17661,25 +18316,26 @@ function netPose(p) {
 }
 function netUpdate(dt) {
   if (!NET.on) return;
-  netSend();
+  try { netSend(); } catch (e) { netErr('send', e); }
   if (!NET.players.size) return;
   const now = performance.now();
-  for (const N of NET.players.values()) {
-    const s = N.s;
-    if (!s || s.m !== APP.worldId || s.md === 'x' || now - N.rt > NET_STALE) { if (N.av) netKillAvatar(N); continue; }   // gone quiet (closed the tab, lost the connection): not left frozen in the street
-    const si = netSample(N, now) || s;   // where they were NET_DELAY ago, interpolated between real snapshots
-    const kind = si.md === 'd' ? N.avKind : (['f', 'c', 'p'].includes(si.md) ? si.md : null);
-    netSetAvatar(N, kind, si);
-    if (!N.av) continue;
-    let tx, ty, tz;
-    if (N.buf && N.buf.length) { tx = nnum(si.x); ty = nnum(si.y); tz = nnum(si.z); }
-    else { const age = Math.min(0.35, (now - N.rt) / 1000); tx = nnum(s.x) + nnum(s.vx) * age; ty = nnum(s.y) + nnum(s.vy) * age * (N.avKind === 'c' ? 0 : 1); tz = nnum(s.z) + nnum(s.vz) * age; }
-    if (N.fresh || Math.hypot(tx - N.x, tz - N.z) > 30) { N.x = tx; N.y = ty; N.z = tz; N.h = nnum(si.h); N.fresh = false; }
-    else if (N.buf && N.buf.length) { const k = damp(30, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(si.h), damp(28, dt)); }
-    else { const k = damp(12, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(s.h), damp(10, dt)); }
-    netDriveAvatar(N, si, dt);
-  }
-  netTags();
+  for (const N of NET.players.values()) { try { netUpdatePlayer(N, now, dt); } catch (e) { netErr('player', e); try { netKillAvatar(N); } catch (x) { } } }
+  try { netTags(); } catch (e) { netErr('tags', e); }
+}
+function netUpdatePlayer(N, now, dt) {
+  const s = N.s;
+  if (!s || s.m !== APP.worldId || s.md === 'x' || now - N.rt > NET_STALE) { if (N.av) netKillAvatar(N); return; }   // gone quiet (closed the tab, lost the connection): not left frozen in the street
+  const si = netSample(N, now) || s;   // where they were NET_DELAY ago, interpolated between real snapshots
+  const kind = si.md === 'd' ? N.avKind : (['f', 'c', 'p'].includes(si.md) ? si.md : null);
+  netSetAvatar(N, kind, si);
+  if (!N.av) return;
+  let tx, ty, tz;
+  if (N.buf && N.buf.length) { tx = nnum(si.x); ty = nnum(si.y); tz = nnum(si.z); }
+  else { const age = Math.min(0.35, (now - N.rt) / 1000); tx = nnum(s.x) + nnum(s.vx) * age; ty = nnum(s.y) + nnum(s.vy) * age * (N.avKind === 'c' ? 0 : 1); tz = nnum(s.z) + nnum(s.vz) * age; }
+  if (N.fresh || Math.hypot(tx - N.x, tz - N.z) > 30) { N.x = tx; N.y = ty; N.z = tz; N.h = nnum(si.h); N.fresh = false; }
+  else if (N.buf && N.buf.length) { const k = damp(30, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(si.h), damp(28, dt)); }
+  else { const k = damp(12, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(s.h), damp(10, dt)); }
+  netDriveAvatar(N, si, dt);
 }
 // ---------- name tags, HUD chip, map markers ----------
 function netMakeTag(N) {
@@ -17714,7 +18370,7 @@ function renderMapCounts() {
     em.hidden = false; em.textContent = L.length + ' playing: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : '');
   }
 }
-function netMenuPresence() { if (NET.room && NET.on) NET.room.presence({ menu: true }).catch(() => { }); renderMapCounts(); }
+function netMenuPresence() { if (NET.room && NET.on) NET.room.presence({ menu: true, gv: GAME_VER }).catch(() => { }); renderMapCounts(); }
 function netChip() {
   renderMapCounts();
   const el2 = $('#netchip'); if (!el2) return;
@@ -17928,7 +18584,7 @@ function makePeerRoom(code, onStatus) {
   const R = name => rooms[name] || (rooms[name] = { name, mine: {}, others: new Map(), handlers: [] });
   const me = r => Object.freeze({ peer: myId || 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: Object.freeze(Object.assign({}, r.mine)), updatedAt: Date.now() });
   const snapshot = r => Object.freeze([me(r), ...r.others.values()]);
-  const fire = (r, joined, left, updated) => { const peers = snapshot(r); for (const h of r.handlers.slice()) { try { h({ peers, joined, left, updated }); } catch (e) { } } };
+  const fire = (r, joined, left, updated) => { const peers = snapshot(r); for (const h of r.handlers.slice()) { try { h({ peers, joined, left, updated }); } catch (e) { console.error('room handler: ' + (e && e.message)); } } };
   const others = () => { const s = new Set(); for (const r of Object.values(rooms)) for (const id of r.others.keys()) s.add(id); return s.size; };
   const status = () => { if (onStatus) onStatus({ state: closed ? 'off' : ready ? 'live' : errState ? 'error' : 'connecting', stage, type: lastErr, host: isHost, count: 1 + (isHost ? conns.size : others()) }); };
   const send = m => { try { if (isHost) { for (const c of conns.values()) if (c.open) c.send(m); } else if (hostConn && hostConn.open) hostConn.send(m); } catch (e) { } };
@@ -19858,7 +20514,7 @@ function stepHeli(pl, dt) {
   } else if (pl.y > g + 0.3) pl.ground = false;
   const h = planeHit(pl);
   if (h) {
-    if (hs > 16 || V.y < -12) { if (h.b.struct) hitStruct(h.b.struct, 200 + hs * 6, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false); return; }
+    if (hs > 16 || V.y < -12) { if (h.b.struct) hitStruct(h.b.struct, 200 + hs * 6, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false, h); return; }
     if (h.y > h.b.h - 1.5 && V.y <= 0) { pl.y = h.b.h + 0.02; V.y = 0; pl.ground = true; }   // touched down on a roof
     else { pl.x = ox; pl.z = oz; V.x *= -0.3; V.z *= -0.3; damagePlane(pl, hs * 1.5); SFX.thud(hs, pl.x, pl.z); }
   }
@@ -20789,6 +21445,157 @@ function envUpdate(dt) {
   // the clock and weather in the corner
   if (game) { const ic = ENV.key === 'night' && (ENV.wx === 'clear' || ENV.wx === 'cloudy') ? '🌙' : WX_ICON[ENV.wx] || ''; hudT('clock', settings.time === 'cycle' ? `${ic} ${clockText()}` : ic); }
 }
+// =====================================================================
+//  POTATO MODE (Settings, under Graphics): everything is a potato.
+//  Every surface gets potato skin (brown, mottled, speckled, with the odd eye) and goes a little lumpy,
+//  a big potato hangs in the sky where the sun is, the gory bits are chunks of potato, and the blood is butter.
+//  It works by giving every built-in material one extra shader step (THREE.Material.prototype.onBeforeCompile):
+//  turning it on or off just recompiles what's on screen. The people (50s-pedskin.js) and the broken-building
+//  blocks (61v-voxels.js) have their own shader steps and call potPatch themselves.
+// =====================================================================
+const POT = { on: false, gen: 0, chunks: [], mesh: null, max: 160, sun: null, cols: null };
+const POT_GLSL = `varying vec3 vPotW;
+float potH(vec3 c) { c = mod(c, 289.0); return fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float potN(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(potH(i), potH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(potH(i + vec3(0.0, 1.0, 0.0)), potH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(potH(i + vec3(0.0, 0.0, 1.0)), potH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(potH(i + vec3(0.0, 1.0, 1.0)), potH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+`;
+// where a point ends up: the same place, pushed sideways a little by a slow wobble (lumpy, but nothing sinks into the road)
+const POT_VERT = `vec4 potW = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+potW = instanceMatrix * potW;
+#endif
+potW = modelMatrix * potW;
+potW.xz += (vec2(potN(potW.xyz * 0.45), potN(potW.xyz * 0.45 + 31.7)) - 0.5) * 0.4;
+vPotW = potW.xyz;
+vec4 mvPosition = viewMatrix * potW;
+gl_Position = projectionMatrix * mvPosition;
+`;
+// potato skin, keeping how light or dark the thing was (and a hint of its colour) so roads, walls and cars still read
+const POT_FRAG = `{
+  vec3 w = vPotW, potO = diffuseColor.rgb;
+  float n = potN(w * 0.9) * 0.5 + potN(w * 3.1) * 0.3 + potN(w * 9.7) * 0.2;
+  vec3 c = mix(vec3(0.24, 0.12, 0.045), vec3(0.55, 0.34, 0.13), n);
+  c *= 1.0 - smoothstep(0.72, 0.84, potN(w * 21.0 + 7.0)) * 0.45;
+  vec3 q = w * 0.8, ci = floor(q), cf = fract(q) - 0.5, o = vec3(potH(ci + 1.7), potH(ci + 5.3), potH(ci + 9.1)) - 0.5;
+  float eye = step(0.55, potH(ci)) * (1.0 - smoothstep(0.05, 0.11, length(cf - o * 0.6)));
+  c = mix(c, vec3(0.05, 0.025, 0.01), eye * 0.9);
+  float l = dot(potO, vec3(0.299, 0.587, 0.114));
+  diffuseColor.rgb = mix(c * (0.62 + 0.75 * sqrt(l)), potO, 0.1);
+}
+`;
+// lumps in the light: the surface leans this way and that, like a potato's
+const POT_BUMP = 'normal = normalize(normal + (vec3(potN(vPotW * 1.7), potN(vPotW * 1.7 + 13.1), potN(vPotW * 1.7 + 27.4)) - 0.5) * 0.7);\n';
+// a shader about to be compiled: put the potato in (only the three.js materials: our own shaders are left alone)
+function potPatch(sh, mat, extra) {
+  if (!POT.on || (mat && (mat.isShaderMaterial || mat.isRawShaderMaterial))) return;
+  if (!sh.vertexShader.includes('#include <project_vertex>')) return;
+  sh.vertexShader = POT_GLSL + sh.vertexShader.replace('#include <project_vertex>', POT_VERT);
+  if (!sh.fragmentShader.includes('#include <color_fragment>')) return;
+  sh.fragmentShader = POT_GLSL + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + POT_FRAG + (extra || ''))
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + POT_BUMP)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, 0.72);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 0.12;');   // potatoes aren't shiny
+}
+const POT_PSK_FRAG = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.47, 0.03), clamp(vPsk.x * 1.6, 0.0, 1.0));\n';   // a person soaked in it: buttery
+const potKey = () => POT.on ? '|potato' : '';
+const POT_BASE_OBC = THREE.Material.prototype.onBeforeCompile;
+function potOBC(sh) { potPatch(sh, this); }
+// anything drawn after a switch gets its shader rebuilt once (also the materials that weren't on screen at the time)
+function potOBR(r, s, c, g, m) { if (m && m._potGen !== POT.gen) { m._potGen = POT.gen; m.needsUpdate = true; } }
+// blood goes butter, the meat goes potato (the same colour objects everything already uses, changed in place)
+const POT_SWAP = [['blood', '#f2c94c'], ['blood2', '#e0ad2e']], POT_SPLAT = { meat: '#e9d79a', gut: '#9c6b3c', bone: '#f6ecc4', mist: '#f5d66b' };
+function potColours(on) {
+  if (!COL.blood) return;
+  if (!POT.cols) { POT.cols = {}; for (const [k] of POT_SWAP) POT.cols[k] = COL[k].clone(); for (const k in POT_SPLAT) POT.cols['s_' + k] = SPLAT_COL[k].clone(); }
+  for (const [k, c] of POT_SWAP) COL[k].copy(on ? C(c) : POT.cols[k]);
+  for (const k in POT_SPLAT) SPLAT_COL[k].copy(on ? C(POT_SPLAT[k]) : POT.cols['s_' + k]);
+}
+function potApply() {   // at boot (after initColors) and whenever the setting changes
+  const on = settings.potato === 'on'; potColours(on);
+  if (on === POT.on) return;
+  POT.on = on; POT.gen++; THREE.Material.prototype.onBeforeCompile = on ? potOBC : POT_BASE_OBC; THREE.Object3D.prototype.onBeforeRender = potOBR;
+  if (POT.sun) POT.sun.visible = on;
+  if (DECALS.mesh) DECALS.mesh.material.roughness = on ? 0.6 : 0.25;   // butter is less glossy than blood
+  if (!on) potClear();
+}
+// the sun is a potato
+function potSunMake() {
+  const g = potLumpGeo(1, 2, 7.3); g.scale(1, 0.72, 0.82);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: C('#ffe2a8'), fog: false, depthWrite: false }));
+  m.renderOrder = -9; m.frustumCulled = false; return m;
+}
+function potSunUpdate() {
+  if (!POT.on || typeof sun === 'undefined' || !sun) { if (POT.sun) POT.sun.visible = false; return; }
+  if (!POT.sun) POT.sun = potSunMake();
+  if (POT.sun.parent !== scene) scene.add(POT.sun);
+  const d = _potV.copy(sun.position).sub(sun.target.position); if (d.lengthSq() < 1e-6) return; d.normalize();
+  POT.sun.visible = d.y > -0.05; POT.sun.position.copy(camera.position).addScaledVector(d, 900); POT.sun.scale.setScalar(70); POT.sun.rotation.set(0.4, GT * 0.02, 0.3);
+}
+const _potV = new THREE.Vector3(), _potQ = new THREE.Quaternion(), _potS = new THREE.Vector3(), _potA = new THREE.Vector3(), _potM = new THREE.Matrix4();
+// a lumpy potato shape (the same lump for a corner shared by several faces, so it stays closed)
+function potLumpGeo(r, detail, seed) {
+  const g = new THREE.IcosahedronGeometry(r, detail), a = g.attributes.position.array;
+  const h = (x, y, z) => { const s = Math.sin(x * 12.99 + y * 78.23 + z * 37.72 + seed) * 43758.55; return s - Math.floor(s); };
+  for (let i = 0; i < a.length; i += 3) {
+    const x = Math.round(a[i] * 1000) / 1000, y = Math.round(a[i + 1] * 1000) / 1000, z = Math.round(a[i + 2] * 1000) / 1000, k = 0.86 + h(x, y, z) * 0.28;
+    a[i] = x * k * 1.25; a[i + 1] = y * k * 0.9; a[i + 2] = z * k;
+  }
+  g.computeVertexNormals(); return g;
+}
+// ---------- the gory bits: chunks of potato, cut faces pale, skin brown ----------
+function potChunkGeo() {
+  const g = potLumpGeo(0.5, 0, 3.1), a = g.attributes.position.array, n = a.length / 3, col = new Float32Array(n * 3);
+  for (let i = 0; i < a.length; i += 3) if (a[i + 1] < -0.12) a[i + 1] = -0.12;   // sliced flat on one side
+  g.computeVertexNormals();
+  const skin = C('#8e5f33'), skin2 = C('#a8763f'), flesh = C('#ecd27e');
+  for (let f = 0; f < n; f += 3) {   // a face lying on the cut is flesh, the rest is skin
+    const cut = a[f * 3 + 1] <= -0.119 && a[f * 3 + 4] <= -0.119 && a[f * 3 + 7] <= -0.119, c = cut ? flesh : (f / 3) % 2 ? skin : skin2;
+    for (let v = 0; v < 3; v++) { col[(f + v) * 3] = c.r; col[(f + v) * 3 + 1] = c.g; col[(f + v) * 3 + 2] = c.b; }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function potChunkMesh() {
+  if (POT.mesh) return POT.mesh;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
+  mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'potchunk';   // already a potato: no skin on top
+  const m = new THREE.InstancedMesh(potChunkGeo(), mat, POT.max); m.castShadow = true; m.frustumCulled = false; m.count = 0;
+  return (POT.mesh = m);
+}
+function potChunk(x, y, z, vx, vy, vz, s) {
+  if (!POT.on || settings.gore === 'off') return;
+  const m = potChunkMesh(); if (m.parent !== scene) scene.add(m);
+  if (POT.chunks.length >= POT.max) POT.chunks.shift();
+  _potA.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+  POT.chunks.push({ x, y, z, vx, vy, vz, s: s || rand(0.24, 0.46), ax: _potA.x, ay: _potA.y, az: _potA.z, ang: Math.random() * TAU, spin: rand(4, 14), t: 0, rest: false });
+}
+function potChunks(x, y, z, n, k) { for (let i = 0; i < n; i++) { const b = Math.random() * TAU, sp = rand(2, 8) * (k || 1); potChunk(x + rand(-0.3, 0.3), y + 0.2, z + rand(-0.3, 0.3), Math.cos(b) * sp, rand(2, 6) * (k || 1), Math.sin(b) * sp); } }
+function potUpdate(dt) {
+  potSunUpdate();
+  const L = POT.chunks, m = POT.mesh; if (!m) return;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const c = L[i]; c.t += dt;
+    if (c.t > 45) { L.splice(i, 1); continue; }
+    if (!c.rest) {
+      c.vy -= GRAV * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.ang += c.spin * dt;
+      const g = Math.max(heightAt(c.x, c.z), roofAt(c.x, c.z, c.y + 0.3)) + c.s * 0.3;
+      if (c.y < g) {
+        c.y = g; c.vy *= -0.3; c.vx *= 0.55; c.vz *= 0.55; c.spin *= 0.5;
+        if (Math.abs(c.vy) < 0.8 && Math.hypot(c.vx, c.vz) < 0.4) c.rest = true;
+      }
+    }
+  }
+  m.count = L.length;
+  for (let i = 0; i < L.length; i++) {
+    const c = L[i], sh = c.t > 42 ? (45 - c.t) / 3 : 1;
+    _potQ.setFromAxisAngle(_potA.set(c.ax, c.ay, c.az), c.ang); _potS.setScalar(c.s * sh); _potV.set(c.x, c.y, c.z);
+    m.setMatrixAt(i, _potM.compose(_potV, _potQ, _potS));
+  }
+  m.instanceMatrix.needsUpdate = true;
+}
+function potClear() { POT.chunks.length = 0; if (POT.mesh) { POT.mesh.count = 0; POT.mesh.instanceMatrix.needsUpdate = true; } }
 // =====================================================================
 //  MISSIONS: markers, objectives, rewards
 // =====================================================================

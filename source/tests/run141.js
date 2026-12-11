@@ -150,7 +150,7 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
   // ---------- god mode: bottomless nitro and thruster air ----------
   if (ONLY.includes('god')) {
     const R = await page.evaluate(async () => {
-      const H = window.__havoc, v = H.G.player, out = {}, wait = ms => new Promise(r => { const t0 = performance.now(); const f = () => performance.now() - t0 > ms ? r() : setTimeout(f, 50); f(); });
+      const H = window.__havoc, v = H.G.player, out = {}, wait = ms => new Promise(r => { const g0 = H.gt(), t0 = performance.now(); const f = () => (H.gt() - g0) * 1000 > ms || performance.now() - t0 > ms * 20 ? r() : setTimeout(f, 30); f(); });
       const boost = async (on) => { H.KEYS.ShiftLeft = on; H.KEYS.Shift = on; H.KEYS.shift = on; };
       // normal mode: holding nitro drains it
       v.nitro = 1; H.KEYS.KeyW = true; H.KEYS.w = true; await boost(true); await wait(1500); out.normal = +v.nitro.toFixed(2); await boost(false);
@@ -248,7 +248,7 @@ const ONLY = (process.env.ONLY || 'plane,roof,wreck,god,melee').split(',');
     // throw into someone
     const bys = await put(2.6, true);
     const t0 = await Q(c, '({ x: q.x, z: q.z })');
-    await key('KeyG', 90); await sleep(1300);
+    await key('KeyG', 90); await gwait(1.3);
     const t1 = await Q(c, `({ rag: !!q.rag, held: H.MELEE.held === q, far: q.rag ? Math.hypot(q.rag.pos[24] - (${t0.x}), q.rag.pos[26] - (${t0.z})) : 0 })`);
     const by = await Q(bys, '({ rag: !!q.rag })');
     console.log('  throw', JSON.stringify([t1, by]));
