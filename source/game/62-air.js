@@ -480,9 +480,9 @@ function stepPlane(pl, dt) {
     if (!I.pitch) pr -= pl.pitch * 0.45;   // eases back toward level flight
     if (pl.dead) { pr -= 0.25; pl.roll += Math.sin(GT * 1.3 + pl.x) * 0.4 * dt; }
     pl.pitch = clamp(pl.pitch + pr * dt, -D.pitchMax * 1.1, D.pitchMax);
-    // keep the fight inside the map: past the edge the plane banks back toward the middle
+    // keep the fight inside the map: past the edge the plane banks back toward the middle (the glowing wall in 62e-edge.js shows where)
     const B = W.bounds, out = Math.max(B.x0 - pl.x, pl.x - B.x1, B.z0 - pl.z, pl.z - B.z1);
-    if (out > 120) { const to = Math.atan2((B.x0 + B.x1) / 2 - pl.x, (B.z0 + B.z1) / 2 - pl.z); const e = wrapA(to - pl.yaw); pl.yaw += clamp(e, -0.6, 0.6) * dt * (out > 260 ? 2 : 0.8); if (pl === G.plane && (!pl.warnT || GT - pl.warnT > 4)) { pl.warnT = GT; feed('Leaving the area: turning back', 'red'); } }
+    if (out > EDGE_OUT) { const to = Math.atan2((B.x0 + B.x1) / 2 - pl.x, (B.z0 + B.z1) / 2 - pl.z); const e = wrapA(to - pl.yaw); pl.yaw += clamp(e, -0.6, 0.6) * dt * (out > 260 ? 2 : 0.8); if (pl === G.plane && (!pl.warnT || GT - pl.warnT > 4)) { pl.warnT = GT; feed('Leaving the area: turning back', 'red'); } }
   }
   pl.x += V.x * dt; pl.y += V.y * dt; pl.z += V.z * dt;
   if (!pl.ground) {

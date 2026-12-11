@@ -525,6 +525,7 @@ function drawMinimap() {
     g.fillStyle = '#48505f'; g.fill(M.bldgs);
     g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
   }
+  edgeMinimap(g, s);   // flying: how far you can go (62e-edge.js)
   g.setTransform(1, 0, 0, 1, 0, 0);
   const flash = (GT * 4) % 2 < 1;
   const toS = (x, z, edge) => { const dx = x - P.x, dz = z - P.z; let sx = half + s * (rx * dx + rz * dz), sy = half - s * (fx * dx + fz * dz); if (edge) { const ex = sx - half, ey = sy - half, el = Math.hypot(ex, ey); if (el > half - edge) { sx = half + ex / el * (half - edge); sy = half + ey / el * (half - edge); } } return [sx, sy]; };
@@ -844,7 +845,7 @@ function gameUpdate(rdt) {
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   if (PED.skin && PED.skin.open) { bikeRiders(); pskEnd(PED.skin); }   // riders join the people drawn this frame (opened in updatePeds)
-  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt); potUpdate(dt);
+  FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt); potUpdate(dt); edgeUpdate(dt);
   updateTrafficLights();
   updateCamera(rdt); updateTreeTiles(); envUpdate(rdt); updateGlow(); SFX.update(dt); updateHUD(rdt);
   const slowOn = G.slowmo > 0 && !G.down;

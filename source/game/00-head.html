@@ -477,6 +477,10 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 @keyframes stallblink{50%{opacity:.3}}
 #netchip{margin-top:4px;align-self:flex-end;font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--muted);background:var(--slab);border-radius:999px;padding:3px 10px 3px 20px;position:relative;white-space:nowrap}
 #netchip::before{content:"";position:absolute;left:8px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--muted)}
+#updbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;max-width:min(480px,calc(100vw - 32px));padding:6px 6px 6px 12px;border-radius:12px;background:var(--slab);color:var(--text);font-size:13px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.45);border:1px solid var(--sodium);pointer-events:auto}
+#updbar[hidden]{display:none}
+#updbar button{flex:none;font:inherit;font-weight:700;border:0;border-radius:8px;padding:6px 12px;cursor:pointer;background:var(--sodium);color:#111}
+#updbar button.x{background:transparent;color:var(--muted);padding:6px 8px;font-size:16px}
 #netchip.live{color:var(--text)}#netchip.live::before{background:#47d18c;box-shadow:0 0 6px #47d18c}
 #tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ntag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;background:rgba(12,14,19,.72);border-radius:999px;padding:2px 9px 2px 6px;font-size:13px;font-weight:700;white-space:nowrap;will-change:transform}

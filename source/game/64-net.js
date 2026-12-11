@@ -20,6 +20,7 @@ function netHash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 
 function initNet() {
   NET.tags = $('#tags');
   NET.nick = String(store.get('havoc.nick', '') || '').slice(0, 16);
+  verPoll();
   const cl = window.claude;
   if (!cl || typeof cl.use !== 'function') { initOnlinePanel(); return; }   // a self-hosted copy plays online through PeerJS
   (async () => {
@@ -31,7 +32,11 @@ function initNet() {
 }
 function netStart(room, user) {
   NET.room = room; NET.user = user; NET.on = true; NET.lobby = []; NET.me = null;
-  room.onPeers(ch => { if (NET.room !== room) return; NET.lobby = ch.peers; for (const p of ch.peers) if (p.sameTab) NET.me = p.peer; netChip(); }, () => { });
+  room.onPeers(ch => {
+    if (NET.room !== room) return;
+    try { NET.lobby = ch.peers; for (const p of ch.peers) { if (p.sameTab) NET.me = p.peer; else if (p.presence && p.presence.pid) verSeen(p.presence.gv, chatClean(p.presence.nm) || 'Someone in this room', p.peer); } netChip(); } catch (e) { netErr('lobby', e); }
+  }, () => { });
+  room.presence({ gv: GAME_VER }).catch(() => { });
   netChip();
   if (W) netJoinMap();
 }
@@ -42,7 +47,7 @@ function netStop() {
 async function netJoinMap() {
   if (!NET.on || !W) return;
   const name = 'havoc-' + APP.worldId;
-  NET.room.presence({ m: APP.worldId, pid: ME.pid, nm: NET.nick || null, menu: null }).catch(() => { });
+  NET.room.presence({ m: APP.worldId, pid: ME.pid, nm: NET.nick || null, menu: null, gv: GAME_VER }).catch(() => { });
   if (NET.R && NET.R.name === name) return;
   if (NET.R) { const old = NET.R; NET.R = null; old.leave().catch(() => { }); }
   netClearPlayers();
@@ -60,22 +65,56 @@ function netWorldLoaded() { for (const N of NET.players.values()) { N.av = null;
 
 // ---------- incoming ----------
 function netOnPeers(ch) {
-  for (const p of ch.left) { const N = NET.players.get(p.peer); if (N) { feed(`${N.name} left`, 'blue'); netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(p.peer); } }
-  for (const p of ch.peers) {
-    if (p.sameTab) { NET.me = p.peer; continue; }
-    const s = p.presence; if (!s || s.v !== 1) continue;
-    if (s.pid && s.pid === ME.pid) { netDropPeer(p.peer); continue; }   // you, from another tab or from before a reload: never a second you standing in the street
-    let N = NET.players.get(p.peer);
-    if (!N) {
-      N = { peer: p.peer, by: p.by, color: NET_COLS[netHash(p.peer) % NET_COLS.length], name: 'Player ' + (++NET.num), s: null, rt: 0, x: 0, y: 0, z: 0, h: 0, av: null, avKind: null, ci: null, fresh: true, lastFx: netMaxSeq(s.fx), tag: null, chute: null, named: false };
-      NET.players.set(p.peer, N); netMakeTag(N);
-    }
-    if (N.s !== s) { N.s = s; N.rt = performance.now(); if (okPid(s.pid)) { N.pid = s.pid; if (FRIENDS.list[s.pid] && N.name && !N.name.startsWith('Player ') && FRIENDS.list[s.pid].name !== N.name) { FRIENDS.list[s.pid].name = N.name; saveFriends(); } } netReadFx(N, s.fx); netPush(N, s); }
-    if (typeof s.wd === 'string' && s.wd !== N.wdSeen) netApplyWD(N, s);
-    if (!N.named) { N.named = true; netResolveName(N); }
-    else if (!N.profileName && typeof s.nm === 'string') { const nm = s.nm.replace(/[^\p{L}\p{N} _.'-]/gu, '').slice(0, 16).trim(); if (nm && nm !== N.name) { N.name = nm; if (N.tag) N.tag.lastChild.textContent = nm; } }
-  }
+  for (const p of ch.left) { try { const N = NET.players.get(p.peer); if (N) { feed(`${N.name} left`, 'blue'); netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(p.peer); } } catch (e) { NET.players.delete(p.peer); netErr('left', e); } }
+  for (const p of ch.peers) { try { netOnPeer(p); } catch (e) { netErr('peer', e); } }
   netChip();
+}
+function netOnPeer(p) {
+  if (p.sameTab) { NET.me = p.peer; return; }
+  const s = p.presence; if (!s || s.v !== 1) return;
+  if (s.pid && s.pid === ME.pid) { netDropPeer(p.peer); return; }   // you, from another tab or from before a reload: never a second you standing in the street
+  let N = NET.players.get(p.peer);
+  if (!N) {
+    N = { peer: p.peer, by: p.by, color: NET_COLS[netHash(p.peer) % NET_COLS.length], name: 'Player ' + (++NET.num), s: null, rt: 0, x: 0, y: 0, z: 0, h: 0, av: null, avKind: null, ci: null, fresh: true, lastFx: netMaxSeq(s.fx), tag: null, chute: null, named: false };
+    NET.players.set(p.peer, N); netMakeTag(N);
+  }
+  if (N.s !== s) { N.s = s; N.rt = performance.now(); if (okPid(s.pid)) { N.pid = s.pid; if (FRIENDS.list[s.pid] && N.name && !N.name.startsWith('Player ') && FRIENDS.list[s.pid].name !== N.name) { FRIENDS.list[s.pid].name = N.name; saveFriends(); } } netReadFx(N, s.fx); netPush(N, s); }
+  if (typeof s.wd === 'string' && s.wd !== N.wdSeen) netApplyWD(N, s);
+  if (!N.named) { N.named = true; netResolveName(N); }
+  else if (!N.profileName && typeof s.nm === 'string') { const nm = s.nm.replace(/[^\p{L}\p{N} _.'-]/gu, '').slice(0, 16).trim(); if (nm && nm !== N.name) { N.name = nm; if (N.tag) N.tag.lastChild.textContent = nm; } }
+  verSeen(s.gv, N.name, p.peer);
+}
+// ---------- versions ----------
+// Presence stays format v:1 for good. New fields are optional, and none is renamed or removed, so an older copy
+// still sees and draws a newer one (tests/mp.js plays the new build against the last release to make sure).
+// Each copy also says which release it is (gv): a player left on an old tab is told to reload rather than
+// quietly falling out of step, and the website checks version.json for a newer release now and then.
+const VER = { newer: 0, told: new Set(), bar: null, polled: 0 };
+function netErr(where, e) { NET.errN = (NET.errN || 0) + 1; if (NET.errN <= 3) console.error('multiplayer (' + where + ') ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); }
+function verSeen(gv, name, key) {
+  if (!GAME_VER) return;
+  gv = nnum(gv);
+  if (gv > GAME_VER) verNewer(gv);
+  else if (gv < GAME_VER && key && APP.mode === 'game' && !VER.told.has(key)) { VER.told.add(key); feed(`${name} is on an older version of the game${gv ? ' (v' + gv + ')' : ''}: tell them to reload the page`, 'blue'); }
+}
+function verNewer(gv) {
+  if (!(gv > VER.newer)) return; VER.newer = gv;
+  let b = VER.bar;
+  if (!b) {
+    b = VER.bar = document.createElement('div'); b.id = 'updbar'; b.setAttribute('role', 'status');
+    const t = document.createElement('span'), go = document.createElement('button'), x = document.createElement('button');
+    go.type = x.type = 'button'; go.textContent = 'Reload'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Dismiss'); x.className = 'x';
+    go.onclick = () => location.reload(); x.onclick = () => { b.hidden = true; };
+    b.append(t, go, x); document.body.append(b);
+  }
+  b.firstChild.textContent = `Havoc City v${gv} is out (you have v${GAME_VER}). Reload to update.`;
+  b.hidden = false;
+}
+function verPoll() {
+  if (!GAME_VER || location.protocol !== 'https:' || (window.claude && typeof window.claude.use === 'function')) return;
+  const go = () => { const t = Date.now(); if (t - VER.polled < 60000) return; VER.polled = t; fetch('version.json?t=' + t, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (j && nnum(j.version) > GAME_VER) verNewer(nnum(j.version)); }).catch(() => { }); };
+  setTimeout(go, 30000); setInterval(go, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) go(); });
 }
 function netDropPeer(peer) { const N = NET.players.get(peer); if (!N) return; netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(peer); }
 async function netResolveName(N) {
@@ -248,7 +287,7 @@ function netCfg(c) {
   return o;
 }
 function netState() {
-  const base = { v: 1, m: APP.worldId, ts: Math.round(performance.now()), pid: ME.pid }; if (NET.nick) base.nm = NET.nick;
+  const base = { v: 1, gv: GAME_VER, m: APP.worldId, ts: Math.round(performance.now()), pid: ME.pid }; if (NET.nick) base.nm = NET.nick;
   if (G.plane) {
     const pl = G.plane;
     return Object.assign(base, { md: pl.wreck || G.down ? 'd' : 'p', x: nr2(pl.x), y: nr2(pl.y), z: nr2(pl.z), h: nr2(pl.yaw), vx: nr1(pl.V.x), vy: nr1(pl.V.y), vz: nr1(pl.V.z), pp: nr2(pl.pitch), pr: nr2(pl.roll), T: nr2(pl.T), gnd: pl.ground ? 1 : 0, dead: pl.dead ? 1 : 0, pk: pl.type, pc: pl.spot.col, pt2: pl.spot.trim });
@@ -283,7 +322,7 @@ function netSend() {
   NET.hits.clear();
   while (NET.fx.length && t - NET.fx[0].t > (NET.fx[0].e[1] === 'm' ? 6000 : 4000)) { NET.fx.shift(); NET.fxDirty = true; }
   while (NET.fx.length > 14) { let i = NET.fx.findIndex(f => f.e[1] === 't'); if (i < 0 || i >= NET.fx.length - 1) i = NET.fx.findIndex(f => f.e[1] !== 'm'); NET.fx.splice(i >= 0 ? i : 0, 1); NET.fxDirty = true; }
-  const s = APP.mode === 'game' ? netState() : { v: 1, m: APP.worldId, md: 'x', ts: Math.round(t), pid: ME.pid };
+  const s = APP.mode === 'game' ? netState() : { v: 1, gv: GAME_VER, m: APP.worldId, md: 'x', ts: Math.round(t), pid: ME.pid };
   if ((NET.wdDirty && t - NET.wdT > 400) || t - NET.wdT > 5000) { if (APP.mode === 'game' && W && STR.list) { const wd = netWD(); if (wd !== NET.wdLast || NET.wdDirty) { s.wd = wd; NET.wdLast = wd; } } NET.wdDirty = false; NET.wdT = t; }
   if (NET.fxDirty) { s.fx = NET.fx.map(f => f.e); NET.fxDirty = false; }
   if (NET.cfgDirty) { s.cfg = NET.cfg; NET.cfgDirty = false; }
@@ -370,25 +409,26 @@ function netPose(p) {
 }
 function netUpdate(dt) {
   if (!NET.on) return;
-  netSend();
+  try { netSend(); } catch (e) { netErr('send', e); }
   if (!NET.players.size) return;
   const now = performance.now();
-  for (const N of NET.players.values()) {
-    const s = N.s;
-    if (!s || s.m !== APP.worldId || s.md === 'x' || now - N.rt > NET_STALE) { if (N.av) netKillAvatar(N); continue; }   // gone quiet (closed the tab, lost the connection): not left frozen in the street
-    const si = netSample(N, now) || s;   // where they were NET_DELAY ago, interpolated between real snapshots
-    const kind = si.md === 'd' ? N.avKind : (['f', 'c', 'p'].includes(si.md) ? si.md : null);
-    netSetAvatar(N, kind, si);
-    if (!N.av) continue;
-    let tx, ty, tz;
-    if (N.buf && N.buf.length) { tx = nnum(si.x); ty = nnum(si.y); tz = nnum(si.z); }
-    else { const age = Math.min(0.35, (now - N.rt) / 1000); tx = nnum(s.x) + nnum(s.vx) * age; ty = nnum(s.y) + nnum(s.vy) * age * (N.avKind === 'c' ? 0 : 1); tz = nnum(s.z) + nnum(s.vz) * age; }
-    if (N.fresh || Math.hypot(tx - N.x, tz - N.z) > 30) { N.x = tx; N.y = ty; N.z = tz; N.h = nnum(si.h); N.fresh = false; }
-    else if (N.buf && N.buf.length) { const k = damp(30, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(si.h), damp(28, dt)); }
-    else { const k = damp(12, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(s.h), damp(10, dt)); }
-    netDriveAvatar(N, si, dt);
-  }
-  netTags();
+  for (const N of NET.players.values()) { try { netUpdatePlayer(N, now, dt); } catch (e) { netErr('player', e); try { netKillAvatar(N); } catch (x) { } } }
+  try { netTags(); } catch (e) { netErr('tags', e); }
+}
+function netUpdatePlayer(N, now, dt) {
+  const s = N.s;
+  if (!s || s.m !== APP.worldId || s.md === 'x' || now - N.rt > NET_STALE) { if (N.av) netKillAvatar(N); return; }   // gone quiet (closed the tab, lost the connection): not left frozen in the street
+  const si = netSample(N, now) || s;   // where they were NET_DELAY ago, interpolated between real snapshots
+  const kind = si.md === 'd' ? N.avKind : (['f', 'c', 'p'].includes(si.md) ? si.md : null);
+  netSetAvatar(N, kind, si);
+  if (!N.av) return;
+  let tx, ty, tz;
+  if (N.buf && N.buf.length) { tx = nnum(si.x); ty = nnum(si.y); tz = nnum(si.z); }
+  else { const age = Math.min(0.35, (now - N.rt) / 1000); tx = nnum(s.x) + nnum(s.vx) * age; ty = nnum(s.y) + nnum(s.vy) * age * (N.avKind === 'c' ? 0 : 1); tz = nnum(s.z) + nnum(s.vz) * age; }
+  if (N.fresh || Math.hypot(tx - N.x, tz - N.z) > 30) { N.x = tx; N.y = ty; N.z = tz; N.h = nnum(si.h); N.fresh = false; }
+  else if (N.buf && N.buf.length) { const k = damp(30, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(si.h), damp(28, dt)); }
+  else { const k = damp(12, dt); N.x = lerp(N.x, tx, k); N.y = lerp(N.y, ty, k); N.z = lerp(N.z, tz, k); N.h = lerpA(N.h, nnum(s.h), damp(10, dt)); }
+  netDriveAvatar(N, si, dt);
 }
 // ---------- name tags, HUD chip, map markers ----------
 function netMakeTag(N) {
@@ -423,7 +463,7 @@ function renderMapCounts() {
     em.hidden = false; em.textContent = L.length + ' playing: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) : '');
   }
 }
-function netMenuPresence() { if (NET.room && NET.on) NET.room.presence({ menu: true }).catch(() => { }); renderMapCounts(); }
+function netMenuPresence() { if (NET.room && NET.on) NET.room.presence({ menu: true, gv: GAME_VER }).catch(() => { }); renderMapCounts(); }
 function netChip() {
   renderMapCounts();
   const el2 = $('#netchip'); if (!el2) return;

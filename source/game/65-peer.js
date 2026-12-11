@@ -22,7 +22,7 @@ function makePeerRoom(code, onStatus) {
   const R = name => rooms[name] || (rooms[name] = { name, mine: {}, others: new Map(), handlers: [] });
   const me = r => Object.freeze({ peer: myId || 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: Object.freeze(Object.assign({}, r.mine)), updatedAt: Date.now() });
   const snapshot = r => Object.freeze([me(r), ...r.others.values()]);
-  const fire = (r, joined, left, updated) => { const peers = snapshot(r); for (const h of r.handlers.slice()) { try { h({ peers, joined, left, updated }); } catch (e) { } } };
+  const fire = (r, joined, left, updated) => { const peers = snapshot(r); for (const h of r.handlers.slice()) { try { h({ peers, joined, left, updated }); } catch (e) { console.error('room handler: ' + (e && e.message)); } } };
   const others = () => { const s = new Set(); for (const r of Object.values(rooms)) for (const id of r.others.keys()) s.add(id); return s.size; };
   const status = () => { if (onStatus) onStatus({ state: closed ? 'off' : ready ? 'live' : errState ? 'error' : 'connecting', stage, type: lastErr, host: isHost, count: 1 + (isHost ? conns.size : others()) }); };
   const send = m => { try { if (isHost) { for (const c of conns.values()) if (c.open) c.send(m); } else if (hostConn && hostConn.open) hostConn.send(m); } catch (e) { } };

@@ -2,6 +2,9 @@
 //  CORE: utilities, settings, renderer, textures, shared materials, FX
 // =====================================================================
 const TAU = Math.PI * 2;
+// the release number: release.py writes it in place of the placeholder (0 in a test build). Players on different
+// releases warn each other in a shared room, and the website checks version.json for a newer one.
+const GAME_VER = parseInt('__HAVOC_VER__', 10) || 0;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (a, b) => a + Math.random() * (b - a);

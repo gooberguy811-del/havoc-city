@@ -24,10 +24,21 @@ The game is plain JavaScript and three.js (r128), split into numbered files in `
 ```
 
 ```bash
+TEST_DIR=/path/to/work/test ./build.sh
+node tests/mp.js /path/to/work/test
 python3 release.py 25
 ```
 
-`build.sh` checks the JavaScript compiles (`SYNTAX_OK`) and that no debug hooks leaked into the release build. `release.py` takes the version number.
+`build.sh` checks the JavaScript compiles (`SYNTAX_OK`) and that no debug hooks leaked into the release build. `release.py` takes the version number and stamps it into the game.
+
+`release.py` refuses to run until `tests/mp.js` has passed on that exact build. That suite plays real copies of the game together:
+- over PeerJS (the website's path; a stand-in server, `tests/mpmock-peer.js`), with movement, chat, explosions, switching maps and the host leaving;
+- over the claude.ai room (`tests/mockroom-strict.js`, with the platform's real limits);
+- between two version numbers (the older copy is told to reload);
+- against the last release committed to git, so a new version never cuts off friends still on the old one;
+- on the release build itself.
+
+The multiplayer format stays `v: 1`. New fields must be optional, and no field is renamed or removed.
 
 ## Tests
 

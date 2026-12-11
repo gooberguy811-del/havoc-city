@@ -8,6 +8,15 @@ SRC = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(SRC)
 ver = int(sys.argv[1])
 body = open(f'{SRC}/out/havoc-city.html').read()
 assert not re.search(r'__havoc\b', body), 'debug build passed to release'   # (the mods' own __havocModsApiP is fine)
+# multiplayer gate: tests/mp.js must have passed on exactly this build (both ways online, and against the last release)
+try: mp = json.load(open(f'{SRC}/out/mp-pass.json'))
+except Exception: mp = {}
+if mp.get('sha') != hashlib.sha256(body.encode()).hexdigest():
+    sys.exit('release.py: the multiplayer tests have not passed on this build. Run: node source/tests/mp.js <TEST_DIR> (after build.sh with TEST_DIR)')
+# stamp the release number into the game (GAME_VER), then keep the stamped page as the one to publish to claude.ai too
+assert body.count("'__HAVOC_VER__'") == 1, 'version placeholder'
+body = body.replace("'__HAVOC_VER__'", f"'{ver}'")
+open(f'{SRC}/out/havoc-city.html', 'w').write(body)
 page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>Havoc City</title>\n</head>\n<body>\n'
         + body + '\n</body>\n</html>\n')
