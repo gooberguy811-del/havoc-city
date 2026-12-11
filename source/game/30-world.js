@@ -609,33 +609,35 @@ const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0
 // neon and New York: seen from a plane, the city carries on past the edge of the map as a flat carpet of streets,
 // pavements, roofs and the odd park, instead of a bare grey plain (its street lights come on at night: applyTime)
 function cityCarpet(W, R) {
-  const S = 512, M = 160, k = S / M, rng = mulberry32(W.id === 'nyc' ? 41 : 17);   // one tile is 160 m: two blocks by two
-  const roofs = W.id === 'nyc' ? ['#6f655c', '#7d7268', '#5d5a58', '#8a7d6e', '#686c70', '#77685a', '#4f4c4b'] : ['#6c7078', '#7b7f86', '#5e6168', '#8a8d92', '#676a70', '#73767c', '#50535a'];
+  const S = 1024, M = 320, k = S / M, B4 = [0, 80, 160, 240], rng = mulberry32(W.id === 'nyc' ? 41 : 17);   // one tile is 320 m: four blocks by four
+  const roofs = W.id === 'nyc' ? ['#5f564e', '#6b6157', '#4f4b49', '#776b5e', '#5a5d61', '#66594c', '#433f3d', '#7d7a74'] : ['#565a61', '#62666d', '#4a4d53', '#6e7278', '#51545a', '#5d6066', '#3f4248', '#787c82'];
   const map = canvasTex(S, S, g => {
-    g.fillStyle = '#35373c'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#8a7a45'; for (let t = 0; t < M; t += 6) for (const c of [0, 80]) { g.fillRect(c * k - 0.6, t * k, 1.2, 7); g.fillRect(t * k, c * k - 0.6, 7, 1.2); }
-    for (const bx of [0, 80]) for (const bz of [0, 80]) {
+    g.fillStyle = '#303237'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#7d6e40'; for (let t = 0; t < M; t += 6) for (const c of B4) { g.fillRect(c * k - 0.6, t * k, 1.2, 7); g.fillRect(t * k, c * k - 0.6, 7, 1.2); }
+    for (const bx of B4) for (const bz of B4) {
       const x0 = bx + 7, z0 = bz + 7, w = 66;
-      g.fillStyle = '#8e9196'; g.fillRect(x0 * k - 6, z0 * k - 6, w * k + 12, w * k + 12);
-      if (rng() < 0.14) { g.fillStyle = '#4f6e3c'; g.fillRect(x0 * k, z0 * k, w * k, w * k); g.fillStyle = '#3e5a2f'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((x0 + 3 + rng() * 60) * k, (z0 + 3 + rng() * 60) * k, 4 + rng() * 5, 0, TAU); g.fill(); } continue; }
+      g.fillStyle = '#7f8287'; g.fillRect(x0 * k - 6, z0 * k - 6, w * k + 12, w * k + 12);
+      if (rng() < 0.07) { g.fillStyle = '#4a6838'; g.fillRect(x0 * k, z0 * k, w * k, w * k); g.fillStyle = '#3a552c'; for (let i = 0; i < 30; i++) { g.beginPath(); g.arc((x0 + 3 + rng() * 60) * k, (z0 + 3 + rng() * 60) * k, 4 + rng() * 6, 0, TAU); g.fill(); } continue; }
       for (let y = 0; y < w - 0.5;) {
-        const d = Math.min(w - y, 10 + rng() * 16);
+        const d = Math.min(w - y, 10 + rng() * 18);
         for (let x = 0; x < w - 0.5;) {
-          const ww = Math.min(w - x, 8 + rng() * 20), px = (x0 + x) * k + 1, pz = (z0 + y) * k + 1, pw = ww * k - 2, pd = d * k - 2;
+          const ww = Math.min(w - x, 8 + rng() * 22), px = (x0 + x) * k + 1, pz = (z0 + y) * k + 1, pw = ww * k - 2, pd = d * k - 2;
           g.fillStyle = roofs[(rng() * roofs.length) | 0]; g.fillRect(px, pz, pw, pd);
-          g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(px, pz + pd - 4, pw, 4); g.fillRect(px + pw - 3, pz, 3, pd);
-          g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(px + 4, pz + 4, pw * 0.4, pd * 0.3);
+          g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(px, pz + pd - 5, pw, 5); g.fillRect(px + pw - 4, pz, 4, pd);   // the low sun's shadow side
+          g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(px + 3, pz + 3, pw - 8, 3);
+          for (let n = (rng() * 4) | 0; n > 0; n--) { g.fillStyle = rng() < 0.5 ? '#9a9da2' : '#3a3d42'; g.fillRect(px + 4 + rng() * Math.max(1, pw - 16), pz + 4 + rng() * Math.max(1, pd - 16), 5 + rng() * 7, 5 + rng() * 7); }   // plant rooms and vents
           x += ww;
         }
         y += d;
       }
     }
-    noise(g, S, S, 2600, 30, 220, 0.06);
+    noise(g, S, S, 9000, 30, 220, 0.06);
   });
-  const glow = canvasTex(S, S, g => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
-    g.fillStyle = '#ffb560'; for (let t = 3; t < M; t += 12) for (const c of [0, 80]) { g.fillRect(c * k - 7, t * k, 3, 3); g.fillRect(c * k + 4, t * k + 18, 3, 3); g.fillRect(t * k, c * k - 7, 3, 3); g.fillRect(t * k + 18, c * k + 4, 3, 3); }
-    g.fillStyle = 'rgba(255,220,150,.5)'; for (let i = 0; i < 160; i++) g.fillRect(rng() * S, rng() * S, 2, 2);   // lit windows and skylights
+  const SG = 512, kg = SG / M;
+  const glow = canvasTex(SG, SG, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, SG, SG);
+    g.fillStyle = '#ffb560'; for (let t = 3; t < M; t += 12) for (const c of B4) { g.fillRect((c - 3.5) * kg, t * kg, 2, 2); g.fillRect((c + 2.5) * kg, (t + 6) * kg, 2, 2); g.fillRect(t * kg, (c - 3.5) * kg, 2, 2); g.fillRect((t + 6) * kg, (c + 2.5) * kg, 2, 2); }
+    g.fillStyle = 'rgba(255,220,150,.45)'; for (let i = 0; i < 700; i++) g.fillRect(rng() * SG, rng() * SG, 1.5, 1.5);   // lit windows and skylights
   });
   const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, roughness: 1 });
   mat.polygonOffset = true; mat.polygonOffsetFactor = 2; mat.polygonOffsetUnits = 4; WMAT.carpet = mat;

@@ -26,6 +26,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   // a plane, flying east, 300 m short of the turn-back line
   const st = await page.evaluate(() => {
     const H = window.__havoc, E = H.edgeBox(), G = H.G;
+    window.__feedLog = []; new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) window.__feedLog.push(n.textContent); }).observe(document.querySelector('#feed'), { childList: true });   // feed lines last 4 real seconds: keep every one (headless frames are slow)
     const pl = new H.Plane({ type: 'sparrow', x: E.x1 - 300, z: (E.z0 + E.z1) / 2, yaw: Math.PI / 2 }); H.PLANES.list.push(pl);
     if (!G.onFoot) H.toggleVehicle(); pl.ground = false; pl.y = 140; pl.V.set(45, 0, 0); pl.T = 0.9; pl.sync(); H.enterPlane(pl); window.__pl = pl;
     return { E: E.x1, x: Math.round(pl.x) };
@@ -33,8 +34,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   await gwait(1.2);
   const a = await page.evaluate(() => { const H = window.__havoc, M = H.EDGE.mesh; return { vis: !!(M && M.visible), a: M ? +M.material.uniforms.uA.value.toFixed(2) : 0, d: Math.round(H.edgeBox().x1 - window.__pl.x) }; });
   ok(a.vis && a.a > 0.4, 'flying toward the edge, the wall shows up ' + JSON.stringify(a));
-  const warned = await gwait(8, () => [...document.querySelectorAll('#feed > *')].some(e => /Edge of the map/.test(e.textContent)));
-  const msg = await page.evaluate(() => { const e = [...document.querySelectorAll('#feed > *')].find(e => /Edge of the map/.test(e.textContent)); return e ? e.textContent : null; });
+  const warned = await gwait(8, () => window.__feedLog.some(t => /Edge of the map/.test(t)));
+  const msg = await page.evaluate(() => window.__feedLog.find(t => /Edge of the map/.test(t)) || null);
   ok(warned, 'a warning before you get there: ' + msg);
   await page.evaluate(() => { const H = window.__havoc; H.CAM.h = Math.PI / 2; });
   await page.screenshot({ path: OUT + `edge_${MAP}_near.png` });

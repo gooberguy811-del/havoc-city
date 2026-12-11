@@ -60,6 +60,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #hookret[data-k=edge]{border-color:#7fe3ff}#hookret[data-k=car]{border-color:#ffd23e}#hookret[data-k=ped]{border-color:#ff6b5a}
 #hookret.hot{width:18px;height:18px;margin:-9px 0 0 -9px;border-width:3px}
 body.acmode #hookret{display:none!important}
+#touch [data-k=ac]{left:calc(var(--gutter-l) + 250px);bottom:calc(var(--bottom) + 168px);width:56px;height:56px;font-size:10px;background:rgba(120,140,170,.3)}
 #touch [data-k=hook]{left:calc(var(--gutter-l) + 250px);bottom:calc(var(--bottom) + 104px);width:56px;height:56px;font-size:10px;background:rgba(240,240,240,.18)}
 #ui{position:fixed;inset:0;pointer-events:none;padding-left:var(--gutter-l);padding-right:var(--gutter-r);padding-block:var(--top) var(--bottom)}
 #ui > *{pointer-events:auto}
@@ -602,6 +603,43 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
   #pauseBtn{display:block}
   #stars svg{width:24px;height:24px}
 }
+/* phones held sideways (about 340-430 px tall): the controls shrink a little, the speedo and ammo become one slim strip
+   at the top right under a single row of stars, cash and clock, and the hotbar fits between the steering and pedals */
+@media (max-height: 440px){
+  #ui.touch #touch{zoom:.82}
+  #ui.touch .hud-tr{flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:10px}
+  #ui.touch #stars{gap:2px}
+  #ui.touch #stars svg{width:18px;height:18px}
+  #ui.touch .cash{font-size:20px}
+  #ui.touch #clock{font-size:12px;margin-top:0}
+  #ui.touch #meds{display:none}
+  #ui.touch #qtrack{position:absolute;right:0;top:86px}
+  #ui.touch .hud-br{top:calc(var(--top) + 34px)!important;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;padding:4px 10px;max-width:none}
+  #ui.touch .wpn{padding:2px 7px 3px;gap:6px}
+  #ui.touch #wpnName{display:none}
+  #ui.touch .wpn b{font-size:16px}
+  #ui.touch .spdrow{gap:5px;align-items:center}
+  #ui.touch #spd{font-size:30px}
+  #ui.touch #gear{font-size:13px;padding:2px 5px 1px}
+  #ui.touch .unit{gap:2px;min-width:0;padding-bottom:0}
+  #ui.touch .unit small{font-size:9px;letter-spacing:.1em}
+  #ui.touch .meters{grid-template-columns:auto 64px;gap:3px 6px}
+  #ui.touch .meters span{font-size:9px;letter-spacing:.1em}
+  #ui.touch .altrow{margin-top:0}
+  #ui.touch .altrow b{font-size:16px}
+  #ui.touch.flying .hud-br{flex-wrap:nowrap;max-width:none}
+  #ui.touch #obj{top:calc(var(--top) + 48px);left:calc(var(--gutter-l) + 124px);right:auto;transform:none;width:min(260px,calc(100% - 480px))}
+  #ui.touch{--slot:clamp(24px,calc((100vw - 350px) / 10),36px)}
+  #ui.touch .islot{width:var(--slot);height:var(--slot);background-size:76%}
+  #ui.touch .islot::before{font-size:8px}
+  #ui.touch #hotbar{gap:3px}
+  #ui.touch #bagBtn{height:var(--slot);padding:0 6px;font-size:10px}
+  #ui.touch #bagBtn small{display:none}
+  #ui.touch .hud-tl{top:calc(var(--top) + 118px);max-width:200px}
+  #ui.touch #feed .msg{font-size:12px;padding:4px 8px}
+  #ui.touch #feed .msg:nth-child(n+2){display:none}
+}
+@media (max-height: 440px) and (max-width: 640px){ #ui.touch #hotbar .islot:nth-child(n+7){display:none} }   /* small phones: six slots fit between the thumb buttons (the rest are in the bag) */
 @media (prefers-reduced-motion: reduce){ *{animation:none!important;transition:none!important} }
 </style>
 
