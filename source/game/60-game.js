@@ -186,6 +186,7 @@ function applyTime() {
   const u = sky.material.uniforms; u.top.value = C(T.sky[0]); u.hor.value = C(T.sky[1]); u.bot.value = C(T.fog);   // below the horizon the sky matches the fog, so there's no seam when you're high up
   u.sunDir.value.set(...T.sunDir).normalize(); u.sunCol.value = C(T.sun).multiplyScalar(T.sunVis);
   scene.fog.color = C(T.fog);
+  if (WMAT.carpet) WMAT.carpet.emissiveIntensity = T.lamps * 1.1;
   WMAT.far.color = C(T.fog).lerp(new THREE.Color(1, 1, 1), 0.35); WMAT.far.emissive = C(T.fog).multiplyScalar(key === 'night' ? 0.15 : 0.32);
   sun.color = C(T.sun); sun.intensity = T.sunI; hemi.color = C(T.hemi[0]); hemi.groundColor = C(T.hemi[1]); hemi.intensity = T.hemi[2];
   WMAT.office.emissiveIntensity = T.win; WMAT.house.emissiveIntensity = T.win * 0.8; WMAT.brick.emissiveIntensity = T.win * 0.75; WMAT.glass.emissiveIntensity = T.win * 0.5; WMAT.render.emissiveIntensity = T.win * 0.8; WMAT.clad.emissiveIntensity = T.win * 0.8; WMAT.lime.emissiveIntensity = T.win * 0.75; WMAT.shopf.emissiveIntensity = T.win * 0.42; WMAT.bill.emissiveIntensity = T.win * 0.45;

@@ -336,6 +336,14 @@ function osmbClear() {
 // the city towers, drawn simply, so the skyline is there from right across the map
 function osmbSkyline() {
   const D = W.osm, B = D.B, mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
+  // no scene fog (it would hide them), but they fade into the haze, gone by the 1600 m the camera draws to: past that they were
+  // cut off part-way up and floated in the sky as grey boxes
+  OSMB.haze = OSMB.haze || { value: new THREE.Color() };
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uHaze = OSMB.haze;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHz;').replace('#include <project_vertex>', '#include <project_vertex>\nvHz = -mvPosition.z;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHz; uniform vec3 uHaze;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, smoothstep(300.0, 1520.0, vHz));');
+  };
   OSMB.skyMat = mat; const bufs = { roof: new OsmBuf() }, col = new THREE.Color();
   for (let id = 0; id < B.n; id++) {
     if (B.h[id] < 55 || osmBldHidden(W, id)) continue;
@@ -349,6 +357,7 @@ function osmbSkyline() {
 function osmbRKey(x, z) { const t = W.osm.bt, ri = clamp(Math.floor((x - t.X0) / OSMB.RT), 0, OSMB.RNX - 1), rj = clamp(Math.floor((z - t.Z0) / OSMB.RT), 0, OSMB.RNZ - 1); return rj * OSMB.RNX + ri; }
 function osmbStream(dt, px, pz, forceR, qx, qz) {
   if (qx == null) { qx = px; qz = pz; }
+  if (OSMB.haze && scene.fog) OSMB.haze.value.copy(scene.fog.color);
   if (!OSMB.on) return;
   const D = W.osm, t = D.bt, RT = OSMB.RT;
   const far = forceR || Math.min(1700, (scene.fog ? scene.fog.far : 600) + 260), keep = far + 380;

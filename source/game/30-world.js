@@ -439,7 +439,7 @@ function initWorldMats() {
   for (const [k, r] of [['render', 0.75], ['clad', 0.86], ['lime', 0.9]]) WMAT[k] = new THREE.MeshStandardMaterial({ map: TEX[k].map, emissiveMap: TEX[k].emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: r, metalness: 0.03 });
   WMAT.shopf = new THREE.MeshStandardMaterial({ map: TEX.shopf.map, emissiveMap: TEX.shopf.emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, roughness: 0.6, metalness: 0.1 });
   WMAT.stand = new THREE.MeshStandardMaterial({ map: TEX.crowd, vertexColors: true, roughness: 0.92 });
-  WMAT.far = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, flatShading: true });
+  WMAT.far = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
   WMAT.screen = new THREE.MeshBasicMaterial({ map: TEX.bill, color: new THREE.Color(1.25, 1.25, 1.25), side: THREE.DoubleSide });
   WMAT.bill = new THREE.MeshStandardMaterial({ map: TEX.bill, emissive: new THREE.Color(1, 1, 1), emissiveMap: TEX.bill, emissiveIntensity: 0, roughness: 0.7, side: THREE.DoubleSide });
   WMAT.roof = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
@@ -606,6 +606,43 @@ function propGeo(type) {
   return mergeGeos(P);
 }
 const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0.35 }, cone: { r: 0.25 }, pump: { r: 0.5 }, umbrella: { r: 0.4 }, pin: { r: 0.5 } };
+// neon and New York: seen from a plane, the city carries on past the edge of the map as a flat carpet of streets,
+// pavements, roofs and the odd park, instead of a bare grey plain (its street lights come on at night: applyTime)
+function cityCarpet(W, R) {
+  const S = 512, M = 160, k = S / M, rng = mulberry32(W.id === 'nyc' ? 41 : 17);   // one tile is 160 m: two blocks by two
+  const roofs = W.id === 'nyc' ? ['#6f655c', '#7d7268', '#5d5a58', '#8a7d6e', '#686c70', '#77685a', '#4f4c4b'] : ['#6c7078', '#7b7f86', '#5e6168', '#8a8d92', '#676a70', '#73767c', '#50535a'];
+  const map = canvasTex(S, S, g => {
+    g.fillStyle = '#35373c'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#8a7a45'; for (let t = 0; t < M; t += 6) for (const c of [0, 80]) { g.fillRect(c * k - 0.6, t * k, 1.2, 7); g.fillRect(t * k, c * k - 0.6, 7, 1.2); }
+    for (const bx of [0, 80]) for (const bz of [0, 80]) {
+      const x0 = bx + 7, z0 = bz + 7, w = 66;
+      g.fillStyle = '#8e9196'; g.fillRect(x0 * k - 6, z0 * k - 6, w * k + 12, w * k + 12);
+      if (rng() < 0.14) { g.fillStyle = '#4f6e3c'; g.fillRect(x0 * k, z0 * k, w * k, w * k); g.fillStyle = '#3e5a2f'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc((x0 + 3 + rng() * 60) * k, (z0 + 3 + rng() * 60) * k, 4 + rng() * 5, 0, TAU); g.fill(); } continue; }
+      for (let y = 0; y < w - 0.5;) {
+        const d = Math.min(w - y, 10 + rng() * 16);
+        for (let x = 0; x < w - 0.5;) {
+          const ww = Math.min(w - x, 8 + rng() * 20), px = (x0 + x) * k + 1, pz = (z0 + y) * k + 1, pw = ww * k - 2, pd = d * k - 2;
+          g.fillStyle = roofs[(rng() * roofs.length) | 0]; g.fillRect(px, pz, pw, pd);
+          g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(px, pz + pd - 4, pw, 4); g.fillRect(px + pw - 3, pz, 3, pd);
+          g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(px + 4, pz + 4, pw * 0.4, pd * 0.3);
+          x += ww;
+        }
+        y += d;
+      }
+    }
+    noise(g, S, S, 2600, 30, 220, 0.06);
+  });
+  const glow = canvasTex(S, S, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#ffb560'; for (let t = 3; t < M; t += 12) for (const c of [0, 80]) { g.fillRect(c * k - 7, t * k, 3, 3); g.fillRect(c * k + 4, t * k + 18, 3, 3); g.fillRect(t * k, c * k - 7, 3, 3); g.fillRect(t * k + 18, c * k + 4, 3, 3); }
+    g.fillStyle = 'rgba(255,220,150,.5)'; for (let i = 0; i < 160; i++) g.fillRect(rng() * S, rng() * S, 2, 2);   // lit windows and skylights
+  });
+  const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, roughness: 1 });
+  mat.polygonOffset = true; mat.polygonOffsetFactor = 2; mat.polygonOffsetUnits = 4; WMAT.carpet = mat;
+  const B = W.bounds, m = 24, x0 = B.x0 - m, x1 = B.x1 + m, z0 = B.z0 - m, z1 = B.z1 + m, uv = (a, b, c, d) => [a / M, -b / M, c / M, -d / M];
+  const g = mergeGeos([[-R, -R, R, z0], [-R, z1, R, R], [-R, z0, x0, z1], [x1, z0, R, z1]].map(([a, b, c, d]) => quadXZ(a, b, c, d, -0.02, uv(a, d, c, b))));
+  const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; return mesh;
+}
 function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
   const L = { road: [], asph: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
@@ -616,6 +653,7 @@ function buildWorldMeshes(W) {
   const groundMat = W.id === 'neon' || W.id === 'nyc' ? new THREE.MeshStandardMaterial({ color: C(W.groundCol), roughness: 1 }) : W.style === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#c8c48e'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C('#bea47e'), roughness: 1 });
   groundMat.polygonOffset = true; groundMat.polygonOffsetFactor = 4; groundMat.polygonOffsetUnits = 8;
   const ground = new THREE.Mesh(gg, groundMat); ground.receiveShadow = true; root.add(ground);
+  if (W.id === 'neon' || W.id === 'nyc') root.add(cityCarpet(W, gsize / 2));
   // rolling hills and dunes beyond the playable area, so the world doesn't end on a flat plane
   if (!W.osm && ['sand', 'base', 'perth', 'perthlegacy', 'test'].includes(W.id)) {
     const B = W.bounds, mx = (B.x0 + B.x1) / 2, mz = (B.z0 + B.z1) / 2, size = W.big ? W.big.hills : 3800, n = W.big ? 190 : 120, M2 = 45;

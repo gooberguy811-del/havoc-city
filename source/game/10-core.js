@@ -263,7 +263,10 @@ void main(){ vec3 d = normalize(vP); float h = d.y;
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <encodings_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, bot, smoothstep(0.1, -0.01, h));
 }`;
+// the last line: near the horizon the sky fades into the plain fog colour. Fog is mixed in after tone mapping, so far-off
+// ground is exactly that colour, and a tone-mapped sky above it left a hard grey line where the ground ends
 function makeSkyMat(t) {
   return new THREE.ShaderMaterial({
     uniforms: { top: { value: C(t[0]) }, hor: { value: C(t[1]) }, bot: { value: C(t[2]) }, sunDir: { value: new THREE.Vector3(0.3, 0.6, 0.2) }, sunCol: { value: new THREE.Color(0, 0, 0) } },
@@ -283,13 +286,21 @@ function makeEnv(cols, panels) {
 }
 
 // ---------- particles ----------
-const PT_VS = `attribute float psize; attribute float palpha; attribute vec3 pcolor; uniform float uScale; uniform float uFogNear; uniform float uFogFar;
-varying vec3 vC; varying float vA; varying float vFog;
-void main(){ vC = pcolor; vA = palpha; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+const PT_VS = `attribute float psize; attribute float palpha; attribute vec3 pcolor; attribute float pseed; uniform float uScale; uniform float uFogNear; uniform float uFogFar;
+varying vec3 vC; varying float vA; varying float vFog; varying float vS;
+void main(){ vC = pcolor; vA = palpha; vS = pseed; vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = clamp(psize * uScale / max(0.1, -mv.z), 1.0, 600.0); vFog = smoothstep(uFogNear, uFogFar, -mv.z); gl_Position = projectionMatrix * mv; }`;
-const PT_FS = `uniform vec3 uFogColor; uniform float uAdd; uniform float uHard; varying vec3 vC; varying float vA; varying float vFog;
+// smoke (uSoft) is a soft, lumpy puff, a different shape for each one, lit from above; sparks and blood stay round
+const PT_FS = `uniform vec3 uFogColor; uniform float uAdd; uniform float uHard; uniform float uSoft; varying vec3 vC; varying float vA; varying float vFog; varying float vS;
 void main(){ vec2 c = gl_PointCoord - 0.5; float d = length(c); if (d > 0.5) discard;
   float a = smoothstep(0.5, uHard, d) * vA; vec3 col = vC;
+  if (uSoft > 0.5) {
+    float ang = atan(c.y, c.x) + vS * 6.2832;
+    float lump = 0.8 + 0.12 * sin(ang * 3.0 + vS * 40.0) + 0.08 * sin(ang * 5.0 - vS * 23.0);
+    float r = d * 2.0 / lump;
+    a = exp(-r * r * 2.6) * (1.0 - smoothstep(0.8, 1.0, r)) * vA;
+    col *= 1.12 - 0.5 * clamp(c.y + 0.25, 0.0, 1.0);
+  }
   if (uAdd > 0.5) { a *= 1.0 - vFog; } else { col = mix(col, uFogColor, vFog); }
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
@@ -301,14 +312,14 @@ class Particles {
     this.max = max; this.n = 0;
     const A = n => new Float32Array(n);
     this.p = A(max * 3); this.c = A(max * 3); this.s = A(max); this.a = A(max);
-    this.v = A(max * 3); this.life = A(max); this.ml = A(max); this.g = A(max); this.dr = A(max); this.gr = A(max); this.a0 = A(max); this.k = new Uint8Array(max);
+    this.v = A(max * 3); this.life = A(max); this.ml = A(max); this.g = A(max); this.dr = A(max); this.gr = A(max); this.a0 = A(max); this.k = new Uint8Array(max); this.sd = A(max);
     const geo = new THREE.BufferGeometry();
     const mk = (arr, n) => { const b = new THREE.BufferAttribute(arr, n); b.setUsage(THREE.DynamicDrawUsage); return b; };
-    this.pa = mk(this.p, 3); this.ca = mk(this.c, 3); this.sa = mk(this.s, 1); this.aa = mk(this.a, 1);
-    geo.setAttribute('position', this.pa); geo.setAttribute('pcolor', this.ca); geo.setAttribute('psize', this.sa); geo.setAttribute('palpha', this.aa);
+    this.pa = mk(this.p, 3); this.ca = mk(this.c, 3); this.sa = mk(this.s, 1); this.aa = mk(this.a, 1); this.da = mk(this.sd, 1);
+    geo.setAttribute('position', this.pa); geo.setAttribute('pcolor', this.ca); geo.setAttribute('psize', this.sa); geo.setAttribute('palpha', this.aa); geo.setAttribute('pseed', this.da);
     geo.setDrawRange(0, 0); this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 500 }, uFogNear: { value: 100 }, uFogFar: { value: 300 }, uFogColor: { value: new THREE.Color() }, uAdd: { value: additive ? 1 : 0 }, uHard: { value: hard ? 0.38 : 0.1 } },
+      uniforms: { uScale: { value: 500 }, uFogNear: { value: 100 }, uFogFar: { value: 300 }, uFogColor: { value: new THREE.Color() }, uAdd: { value: additive ? 1 : 0 }, uHard: { value: hard ? 0.38 : 0.1 }, uSoft: { value: !additive && !hard ? 1 : 0 } },
       vertexShader: PT_VS, fragmentShader: PT_FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
     });
     ptMats.push(this.mat);
@@ -320,7 +331,7 @@ class Particles {
     this.p[j] = x; this.p[j + 1] = y; this.p[j + 2] = z; this.v[j] = vx; this.v[j + 1] = vy; this.v[j + 2] = vz;
     this.c[j] = col.r; this.c[j + 1] = col.g; this.c[j + 2] = col.b;
     this.life[i] = life; this.ml[i] = life; this.s[i] = size; this.a0[i] = alpha; this.a[i] = alpha;
-    this.g[i] = grav || 0; this.dr[i] = drag || 0; this.gr[i] = grow || 0; this.k[i] = kind || 0;
+    this.g[i] = grav || 0; this.dr[i] = drag || 0; this.gr[i] = grow || 0; this.k[i] = kind || 0; this.sd[i] = Math.random();
     return i;
   }
   kill(i) {
@@ -328,7 +339,7 @@ class Particles {
     const a = i * 3, b = j * 3;
     for (let q = 0; q < 3; q++) { this.p[a + q] = this.p[b + q]; this.v[a + q] = this.v[b + q]; this.c[a + q] = this.c[b + q]; }
     this.life[i] = this.life[j]; this.ml[i] = this.ml[j]; this.s[i] = this.s[j]; this.a[i] = this.a[j]; this.a0[i] = this.a0[j];
-    this.g[i] = this.g[j]; this.dr[i] = this.dr[j]; this.gr[i] = this.gr[j]; this.k[i] = this.k[j];
+    this.g[i] = this.g[j]; this.dr[i] = this.dr[j]; this.gr[i] = this.gr[j]; this.k[i] = this.k[j]; this.sd[i] = this.sd[j];
   }
   update(dt) {
     let i = 0;
@@ -356,7 +367,7 @@ class Particles {
       }
       i++;
     }
-    this.pa.needsUpdate = this.ca.needsUpdate = this.sa.needsUpdate = this.aa.needsUpdate = true;
+    this.pa.needsUpdate = this.ca.needsUpdate = this.sa.needsUpdate = this.aa.needsUpdate = this.da.needsUpdate = true;
     this.geo.setDrawRange(0, this.n);
   }
   clear() { this.n = 0; this.geo.setDrawRange(0, 0); }
@@ -372,7 +383,7 @@ class Glow {
     geo.setAttribute('position', this.pa); geo.setAttribute('pcolor', this.ca); geo.setAttribute('psize', this.sa); geo.setAttribute('palpha', this.aa);
     this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 500 }, uFogNear: { value: 100 }, uFogFar: { value: 300 }, uFogColor: { value: new THREE.Color() }, uAdd: { value: 1 }, uHard: { value: 0.0 } },
+      uniforms: { uScale: { value: 500 }, uFogNear: { value: 100 }, uFogFar: { value: 300 }, uFogColor: { value: new THREE.Color() }, uAdd: { value: 1 }, uHard: { value: 0.0 }, uSoft: { value: 0 } },
       vertexShader: PT_VS, fragmentShader: PT_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
     });
     ptMats.push(this.mat);

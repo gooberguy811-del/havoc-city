@@ -87,14 +87,22 @@ function stadiumBlock(W, b, rng) {
         const [p0x, p0z] = ell(a0, IX + (OX - IX) * (s0 + s1) / 2, IZ + (OZ - IZ) * (s0 + s1) / 2), [p1x, p1z] = ell(a1, IX + (OX - IX) * (s0 + s1) / 2, IZ + (OZ - IZ) * (s0 + s1) / 2);
         const len = Math.hypot(p1x - p0x, p1z - p0z) * 1.06, dep = Math.hypot(x1 - x0, z1 - z0) * 1.04, h = top - bot, ry = Math.atan2(-(p1z - p0z), p1x - p0x);
         const g = new THREE.BoxGeometry(len, h, dep), uv = g.attributes.uv;
-        for (let i = 0; i < uv.count; i++) { const face = (i / 4) | 0; uv.setXY(i, uv.getX(i) * len / 2.6, face === 2 || face === 3 ? uv.getY(i) : uv.getY(i) * h / 1.45 + (1 - (h / 1.45) % 1)); }
+        // seats and fans on the top, the riser and the back; the ends and the underside (the tunnel walls and ceilings) are plain dark concrete
+        for (let i = 0; i < uv.count; i++) { const face = (i / 4) | 0; if (face === 0 || face === 1 || face === 3) uv.setXY(i, 0.5, 0.06); else uv.setXY(i, uv.getX(i) * len / 2.6, face === 2 ? uv.getY(i) : uv.getY(i) * h / 1.45 + (1 - (h / 1.45) % 1)); }
         g.rotateY(ry); g.translate((x0 + x1) / 2, bot + h / 2, (z0 + z1) / 2);
         const empty = (k * 7 + t * 3) % 23 === 0; colorize(g, C(t === 0 ? '#e9e6df' : empty ? '#6b5a4a' : '#ffffff')); L.stand.push(g);
       }
-      // bronze facade fins, the back wall, and the white roof canopy above
-      const [fx0, fz0] = ell(a0, OX + 1, OZ + 1), [fx1, fz1] = ell(a1, OX + 1, OZ + 1), flen = Math.hypot(fx1 - fx0, fz1 - fz0) + 0.3, fry = Math.atan2(-(fz1 - fz0), fx1 - fx0);
-      const fb = tun ? base + TH : base;
-      L.roof.push(boxG(flen, base + 26 - fb, 1.2, (fx0 + fx1) / 2, (fb + base + 26) / 2, (fz0 + fz1) / 2, C(k % 2 ? '#a8743f' : '#b9844c'), fry));
+      // the facade: dark glass behind tall bronze fins (like the real one), a bronze band round the top, a concrete plinth, then the white roof canopy above
+      const [fx0, fz0] = ell(a0, OX + 0.6, OZ + 0.6), [fx1, fz1] = ell(a1, OX + 0.6, OZ + 0.6), flen = Math.hypot(fx1 - fx0, fz1 - fz0) + 0.3, fry = Math.atan2(-(fz1 - fz0), fx1 - fx0);
+      const fb = tun ? base + TH : base, top = base + 26;
+      L.roof.push(boxG(flen, top - fb, 0.8, (fx0 + fx1) / 2, (fb + top) / 2, (fz0 + fz1) / 2, C(k % 3 ? '#262a31' : '#2d333b'), fry));
+      for (const f of [1 / 6, 0.5, 5 / 6]) {
+        const af = a0 + (a1 - a0) * f, [x, z] = ell(af, OX + 1.7, OZ + 1.7), [tx, tz] = [-Math.sin(af) * OX, Math.cos(af) * OZ], ry = Math.atan2(-tz, tx);
+        L.roof.push(boxG(0.6, top - fb - 1.4, 2.0, x, (fb + top - 1.4) / 2, z, C(['#7a5230', '#86592f', '#6f4a2b'][(k * 3 + f * 6) % 3 | 0]), ry));
+      }
+      { const [bx0, bz0] = ell(a0, OX + 1.5, OZ + 1.5), [bx1, bz1] = ell(a1, OX + 1.5, OZ + 1.5);
+        L.roof.push(boxG(Math.hypot(bx1 - bx0, bz1 - bz0) + 0.3, 1.6, 2.4, (bx0 + bx1) / 2, top - 0.8, (bz0 + bz1) / 2, C('#6b4627'), fry));
+        if (!tun) L.roof.push(boxG(Math.hypot(bx1 - bx0, bz1 - bz0) + 0.3, 1.1, 2.6, (bx0 + bx1) / 2, base + 0.55, (bz0 + bz1) / 2, C('#bdb7ab'), fry)); }
       const [rx0, rz0] = ell(am, (IX + OX) / 2 + 3, (IZ + OZ) / 2 + 3); L.roof.push(boxG(flen * 0.95, 0.7, 15, rx0, base + 26.4, rz0, C('#eef0f2'), fry));
       if (k % 7 === 3) { const [lx, lz] = ell(am, IX + 6, IZ + 5); L.roof.push(boxG(3.2, 1.2, 0.6, lx, base + 25.2, lz, C('#2b2e33'), fry)); S.lights.push([lx, base + 25, lz]); }
     }
@@ -104,18 +112,19 @@ function stadiumBlock(W, b, rng) {
   // colliders: the bowl in chunks (skipping the tunnels), tunnel walls, goalposts
   for (let k = 0; k < N; k++) {
     const a0 = k / N * TAU, a1 = (k + 1) / N * TAU; if (tunAt((a0 + a1) / 2) !== null) continue;
-    const pts = [ell(a0, IX + 0.5, IZ + 0.5), ell(a1, IX + 0.5, IZ + 0.5), ell(a0, OX + 1.6, OZ + 1.6), ell(a1, OX + 1.6, OZ + 1.6)];
+    const pts = [ell(a0, IX + 0.5, IZ + 0.5), ell(a1, IX + 0.5, IZ + 0.5), ell(a0, OX + 2.8, OZ + 2.8), ell(a1, OX + 2.8, OZ + 2.8)];
     const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]); W.addBox(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), base + 22, 'stand');
   }
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    if (dx) { const xa = cx + dx * (IX - 0.5), xb = cx + dx * (OX + 2); for (const s of [-1, 1]) W.addBox(Math.min(xa, xb), cz + s * TUN - 0.3, Math.max(xa, xb), cz + s * TUN + 0.3, base + TH, 'b'); }
-    else { const za = cz + dz * (IZ - 0.5), zb = cz + dz * (OZ + 2); for (const s of [-1, 1]) W.addBox(cx + s * TUN - 0.3, Math.min(za, zb), cx + s * TUN + 0.3, Math.max(za, zb), base + TH, 'b'); }
+    if (dx) { const xa = cx + dx * (IX - 0.5), xb = cx + dx * (OX + 3); for (const s of [-1, 1]) W.addBox(Math.min(xa, xb), cz + s * TUN - 0.3, Math.max(xa, xb), cz + s * TUN + 0.3, base + TH, 'b'); }
+    else { const za = cz + dz * (IZ - 0.5), zb = cz + dz * (OZ + 3); for (const s of [-1, 1]) W.addBox(cx + s * TUN - 0.3, Math.min(za, zb), cx + s * TUN + 0.3, Math.max(za, zb), base + TH, 'b'); }
   }
   for (const s of [-1, 1]) for (const dz of [-3.2, 3.2, -9.6, 9.6]) W.addBox(cx + s * (FX - 0.5) - 0.25, cz + dz - 0.25, cx + s * (FX - 0.5) + 0.25, cz + dz + 0.25, base + 9, 'p');
   // tunnel signs, ticket booths and the forecourt
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const ox = cx + dx * (OX + 2.5), oz = cz + dz * (OZ + 2.5);
-    W.details.push(dx ? [1, 1.2, TUN * 2 + 1, ox, base + TH + 0.6, oz, '#1e3a8a'] : [TUN * 2 + 1, 1.2, 1, ox, base + TH + 0.6, oz, '#1e3a8a']);
+    const sx = cx + dx * (OX + 3.3), sz = cz + dz * (OZ + 3.3);   // the sign over each tunnel, just in front of the fins
+    W.details.push(dx ? [1, 1.2, TUN * 2 + 1, sx, base + TH + 0.6, sz, '#1e3a8a'] : [TUN * 2 + 1, 1.2, 1, sx, base + TH + 0.6, sz, '#1e3a8a']);
     for (const s of [-1, 1]) { const bx = ox + (dz ? s * (TUN + 4) : dx * 3), bz = oz + (dx ? s * (TUN + 4) : dz * 3); W.details.push([2.4, 2.6, 2.4, bx, base + 1.3, bz, '#e9e6df'], [2.8, 0.3, 2.8, bx, base + 2.75, bz, '#f5c400']); W.addBox(bx - 1.2, bz - 1.2, bx + 1.2, bz + 1.2, base + 2.6, 'b'); }
   }
   for (const [x, z] of [[b.x0 + 5, b.z0 + 5], [b.x1 - 5, b.z0 + 5], [b.x0 + 5, b.z1 - 5], [b.x1 - 5, b.z1 - 5]]) addTree(W, 'palm', x, z, 1.1);
