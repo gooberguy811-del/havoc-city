@@ -5,7 +5,7 @@
 //  you get into is down to 1 HP and goes up the moment it hits anything. When your ride blows up or your plane
 //  crashes, you're thrown clear without a scratch.
 // =====================================================================
-const GOD = { open: false, tab: 'cars', ejectV: null, ejectPl: null, chip: null, live: null };
+const GOD = { open: false, tab: 'cars', ejectV: null, ejectPl: null, chip: null, live: null, cash: +store.get('havoc.godCash', 0) || 0 };
 // off while other real players share your map, so nobody online is up against someone who can't die
 const godOn = () => settings.mode === 'god' && !(NET.on && NET.players.size);
 const godBombing = () => godOn() && settings.godBomb === 'on';
@@ -18,6 +18,7 @@ const GOD_MAX = { cars: 14, planes: 6 };
 // ---------- every frame ----------
 function godUpdate(dt) {
   const on = godOn(), want = settings.mode === 'god';
+  if (!want && GOD.cash) godTakeBack();
   if (GOD.chip !== want) { GOD.chip = want; const c = $('#godChip'); if (c) c.hidden = !want; }
   if (GOD.live !== null && GOD.live !== on && want) feed(on ? 'God mode is back on' : 'God mode is off while other players are here', on ? 'green' : 'red');
   GOD.live = on; if (want) { const c = $('#godChip'); if (c) c.classList.toggle('off', !on); }
@@ -234,7 +235,7 @@ function godTabs() {
     { name: 'Best body armour', sub: ARMOR[4].name, go: () => { HERO.armorTier = 0; wearArmor(4); } },
     { name: 'Best car plating', sub: PLATE[4].name + ' (on your car, or in the bag)', go: () => { if (G.player && !G.player.wrecked) { if (G.player.bomb) feed("Not on a car bomb", 'red'); else plateCar(G.player, 4); return; } invAdd('plate4', 1); feed('+1 ' + PLATE[4].name, 'green'); } },
     { name: 'Carrots', sub: '5: tailpipe car bombs (G)', go: () => { HERO.carrots = (HERO.carrots || 0) + 5; feed('+5 carrots', 'green'); } },
-    { name: 'Cash', sub: '+$10,000', go: () => addCash(10000, 'god mode') }
+    { name: 'Cash', sub: '+$10,000 (taken back when you leave god mode)', go: () => { addCash(10000, 'god mode'); GOD.cash += 10000; store.set('havoc.godCash', GOD.cash); } }
   );
   T.people.items.push(
     { name: 'A person', sub: 'Right in front of you (on the roof with you, if you\'re up on one)', go: () => godPeople(1, 'civ') },
@@ -294,8 +295,15 @@ function godClose(back) { if (!GOD.open) return; GOD.open = false; $('#god').hid
 function godKey(e) { if (e.code === 'Escape' || e.code === 'F1') { e.preventDefault(); if (!e.repeat) godClose(); } }
 // the main menu's mode cards
 function godModeCards() { for (const c of $$('.modecard')) c.setAttribute('aria-checked', String(c.dataset.mode === (settings.mode || 'normal'))); }
+// money from the God menu's Cash button doesn't come with you out of god mode (whatever of it is left: what you bought stays bought)
+function godTakeBack() {
+  if (!GOD.cash || settings.mode === 'god') return;
+  const n = Math.min(GOD.cash, MIS.cash); GOD.cash = 0; store.set('havoc.godCash', 0);
+  if (n > 0) addCash(-n, 'god mode cash taken back');
+}
 function initGod() {
-  for (const c of $$('.modecard')) c.onclick = () => { settings.mode = c.dataset.mode; saveSettings(); godModeCards(); };
+  for (const c of $$('.modecard')) c.onclick = () => { settings.mode = c.dataset.mode; saveSettings(); godModeCards(); godTakeBack(); };
+  godTakeBack();
   godModeCards();
   $('#godClose').onclick = () => godClose();
   $('#pGod').onclick = openGod;
