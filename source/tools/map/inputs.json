@@ -1,0 +1,25 @@
+{
+  "about": "Every input the Perth map builder reads. Check a download with: sha256sum <file>. Nothing here is committed except the traced map, which is already part of the game.",
+  "inputs": [
+    {
+      "name": "OpenStreetMap extract of Perth",
+      "file": "Perth.osm.gz",
+      "url": "https://download.bbbike.org/osm/bbbike/Perth/Perth.osm.gz",
+      "downloaded": "2026-12-04",
+      "licence": "ODbL 1.0, (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+      "bytes": 87808417,
+      "md5": "820d0c7b20dd1434e898f35b6382893a",
+      "sha256": "4c702d632aef6d750a289f5649392f26ac71067e1a3980caa979e0d9088b20fc",
+      "note": "BBBike rebuilds its extracts every week or so, so a fresh download will not match. The md5 matched BBBike's CHECKSUM.txt on the day. It is 88 MB, over the 25 MB limit for committing, so it is not in the repo."
+    },
+    {
+      "name": "Traced live-traffic map",
+      "file": "source/game/35d-perth-data.js",
+      "url": "in this repository",
+      "downloaded": "2026-12-04",
+      "licence": "traced for this game from a picture supplied by the player (see README: open question)",
+      "sha256": "d86d5f76e3d9ab59c453a11748c59434f064618b84a5160876d8edb4e521d3bc",
+      "note": "Only used for how busy each road is (traffic levels 0-3). Nothing else in the map comes from it."
+    }
+  ]
+}
