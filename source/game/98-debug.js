@@ -36,3 +36,4 @@ Object.assign(window.__havoc, { Vehicle, bodyCircles, collideVehicles, collideSt
 Object.assign(window.__havoc, { spawnPedAt, PLANE_DEFS });
 Object.assign(window.__havoc, { updatePlanes, planeObstacles, planeSeen, planeCrumple, planeCrumpleToward, planeWreckFall, surfAt });
 Object.assign(window.__havoc, { MELEE, ML_MOVES, meleeGrab, meleePunch, meleeUpdate, meleeRelease, meleeHurt, mlTarget, meleeFightAI, mlGrabbable, heroPoseFix });
+Object.assign(window.__havoc, { shotHitPed, pedsExplosion, pskBodyHit, pedBleed, ragJoints });

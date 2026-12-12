@@ -4,7 +4,7 @@
 // Every model is one InstancedMesh per level of detail. Each frame, every person drawn gets a row in a float texture
 // holding the matrices (3x4) of its ten body parts; the vertex shader reads its row (aRow) and skins the mesh.
 // The parts follow the same skeleton points as the blocky people, so walking, ragdolls, dismemberment and the splat all work.
-const PSK = { W: 32, models: [], adults: [], child: -1, fams: [], ok: false, LOD_D: 30 };
+const PSK = { W: 40, models: [], adults: [], child: -1, fams: [], ok: false, LOD_D: 30 };
 const PSK_LIMB_BONES = { armL: [2, 3], armR: [4, 5], legL: [6, 7], legR: [8, 9], head: [1] };
 const PSK_GLSL = `attribute float aRow;\nattribute float aBones;\nattribute float aW;\nuniform sampler2D pskTex;\nuniform vec2 pskSize;
 vec4 pskTx(float c) { return texture2D(pskTex, vec2((c + 0.5) / pskSize.x, (aRow + 0.5) / pskSize.y)); }
@@ -12,6 +12,25 @@ mat4 pskBone(float b) { vec4 r0 = pskTx(b * 3.0), r1 = pskTx(b * 3.0 + 1.0), r2 
   return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0); }
 vec3 pskNormal(mat3 m, vec3 n) { vec3 c = mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1])) * n; return dot(c, c) > 1e-12 ? normalize(c) : n; }   // cofactor: right under squash and stretch
 mat4 pskMat() { float b1 = floor(aBones / 16.0), b0 = aBones - b1 * 16.0; return pskBone(b0) * aW + pskBone(b1) * (1.0 - aW); }\n`;
+// bullet holes and stumps: up to 8 per person, texels 32-39 of its row, in the model's own rest-pose space so they move with the skin.
+// Each is (x, y, z, n + r): r the hole's radius (under 1 m), n the length in cm of the blood that has run down from it.
+const PSK_WOUND_GLSL = `float pskWet = 0.0, pskHole = 0.0, pskRing = 0.0;
+for (int i = 0; i < 8; i++) {
+  vec4 w = texture2D(pskTex, vec2((32.5 + float(i)) / pskSize.x, (vPskB.w + 0.5) / pskSize.y));
+  if (w.w <= 0.0) break;
+  float r = fract(w.w), run = floor(w.w) * 0.01; vec3 q = vPskB.xyz - w.xyz; float d = length(q);
+  float wob = 1.0 + 0.5 * sin(q.y * 41.0 + w.x * 97.0) + 0.25 * sin(q.y * 113.0 + w.z * 61.0);
+  float edge = r * (2.1 + 0.55 * sin(atan(q.y, q.x + q.z) * 5.0 + w.y * 40.0) + 0.25 * sin(atan(q.y, q.x + q.z) * 11.0 + w.x * 70.0));
+  float stain = 1.0 - smoothstep(edge * 0.82, edge, d);
+  float trail = q.y < 0.0 ? (1.0 - smoothstep(run * 0.6, run + 0.001, -q.y)) * (1.0 - smoothstep(r * 0.28, r * 0.5, length(q.xz) / wob)) : 0.0;
+  pskWet = max(pskWet, max(stain, trail));
+  pskRing = max(pskRing, smoothstep(r * 0.42, r * 0.58, d) * (1.0 - smoothstep(r * 0.62, r * 0.95, d)));
+  pskHole = max(pskHole, 1.0 - smoothstep(r * 0.4, r * 0.56, d));
+}
+`;
+// potato mode: the same holes, cut potato with butter running out of them (drawn over the potato skin)
+const PSK_WOUND_POT = `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.62, 0.1), pskWet * 0.9);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.9, 0.62), max(pskRing, pskHole));\n`;
 // the clothes (where the model's mask says) get each person's own hue and shade, rotated in YIQ so skin and faces stay put
 const PSK_FRAG = `#include <map_fragment>
 vec4 pm = texture2D(pskMask, vUv); vec3 pc = diffuseColor.rgb;
@@ -20,20 +39,25 @@ float pY = dot(pc, vec3(0.299, 0.587, 0.114)), pI = dot(pc, vec3(0.596, -0.274, 
 float pcs = cos(vPsk.y), psn = sin(vPsk.y); vec2 pIQ = vec2(pI * pcs - pQ * psn, pI * psn + pQ * pcs);
 vec3 ph = max(vec3(pY + 0.956 * pIQ.x + 0.621 * pIQ.y, pY - 0.272 * pIQ.x - 0.647 * pIQ.y, pY - 1.106 * pIQ.x + 1.703 * pIQ.y) * vPsk.z, 0.0);
 ph = mix(ph, vPskT.rgb * clamp(pY * 4.0, 0.3, 1.6), vPskT.a);   // a uniform (police navy...): its colour, with the cloth's own folds and shading
-diffuseColor.rgb = mix(mix(pc, ph, pm.r), vec3(0.32, 0.015, 0.012), vPsk.x);`;
+diffuseColor.rgb = mix(mix(pc, ph, pm.r), vec3(0.32, 0.015, 0.012), vPsk.x);
+` + PSK_WOUND_GLSL + `
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.012, 0.014), pskWet * 0.9);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.04, 0.035), pskRing * 0.75);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.0, 0.0), pskHole);`;
 function pskPatch(mat, fam, kind, mask) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.pskTex = fam.uTex; sh.uniforms.pskSize = fam.uSize;
     if (kind === 'std') sh.uniforms.pskMask = { value: mask };
-    let v = PSK_GLSL + (kind === 'std' ? 'varying vec4 vPsk;\nvarying vec4 vPskT;\n' : '') + sh.vertexShader;
+    let v = PSK_GLSL + (kind === 'std' ? 'varying vec4 vPsk;\nvarying vec4 vPskT;\nvarying vec4 vPskB;\n' : '') + sh.vertexShader;
     if (kind === 'depth') v = v.replace('#include <begin_vertex>', 'mat4 skM = pskMat();\nvec3 transformed = (skM * vec4(position, 1.0)).xyz;');
     else {
       v = v.replace('#include <beginnormal_vertex>', 'mat4 skM = pskMat();\nvec3 objectNormal = pskNormal(mat3(skM), normal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0); vPskT = pskTx(31.0);' : ''));
+        .replace('#include <begin_vertex>', 'vec3 transformed = (skM * vec4(position, 1.0)).xyz;' + (kind === 'std' ? '\nvPsk = pskTx(30.0); vPskT = pskTx(31.0); vPskB = vec4(position, aRow);' : ''));
     }
     sh.vertexShader = v;
-    if (kind === 'std') sh.fragmentShader = 'varying vec4 vPsk;\nvarying vec4 vPskT;\nuniform sampler2D pskMask;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG);
-    potPatch(sh, null, kind === 'std' ? POT_PSK_FRAG : '');   // potato mode (69p-potato.js)
+    if (kind === 'std') sh.fragmentShader = 'varying vec4 vPsk;\nvarying vec4 vPskT;\nvarying vec4 vPskB;\nuniform sampler2D pskMask;\nuniform sampler2D pskTex;\nuniform vec2 pskSize;\n' + sh.fragmentShader.replace('#include <map_fragment>', PSK_FRAG)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.5, pskWet);');   // wet blood shines
+    potPatch(sh, null, kind === 'std' ? POT_PSK_FRAG + PSK_WOUND_POT : '');   // potato mode (69p-potato.js)
   };
   mat.customProgramCacheKey = () => 'psk-' + kind + potKey();
   return mat;
@@ -123,7 +147,7 @@ function pskGrow(F, rows) {
   if (tex) tex.dispose();
   F.uTex.value = F.tex; F.uSize.value.set(PSK.W, rows);
 }
-function pskBegin(F) { if (!F) return; F.n = 0; F.open = true; for (const S of F.list) S.n = 0; if (F === PED.skin) pskGearBegin(); }
+function pskBegin(F) { if (!F) return; F.pass = (F.pass || 0) + 1; F.n = 0; F.open = true; for (const S of F.list) S.n = 0; if (F === PED.skin) pskGearBegin(); }
 function pskEnd(F) {
   if (!F) return;
   F.open = false; if (F === PED.skin) pskGearEnd();
@@ -183,6 +207,7 @@ function pskDraw(p, P, ends) {
   const dc = Math.hypot(P[24] - camera.position.x, P[25] - camera.position.y, P[26] - camera.position.z), lod = dc < PSK.LOD_D || M.geo.length < 2 ? 0 : 1;
   const S = sets[lod], r = pskRow(F); if (r < 0) return;
   const D = F.data, o = r * PSK.W * 4, mu = p.mu || 1, B = M.bind;
+  p.pskF = F; p.pskO = o; p.pskP = F.pass;   // where this person's parts were last written (bullet holes are placed from it)
   // torso: its frame from pelvis -> neck and the shoulder line
   const px = P[24], py = P[25], pz = P[26];
   let yx = P[3] - px, yy = P[4] - py, yz = P[5] - pz; const tl = Math.hypot(yx, yy, yz) || 1e-4; yx /= tl; yy /= tl; yz /= tl;
@@ -200,6 +225,7 @@ function pskDraw(p, P, ends) {
   pskLimb(D, o, M, 8, 0, P, ends.ulR[0], ends.ulR[1], mu); pskLimb(D, o, M, 9, 8, P, ends.llR[0], ends.llR[1], mu);
   D[o + 120] = p.blood || 0; D[o + 121] = p.hue || 0; D[o + 122] = p.shade || 1; D[o + 123] = p.tone || 0;
   const T = p.tint; if (T) { D[o + 124] = T[0]; D[o + 125] = T[1]; D[o + 126] = T[2]; D[o + 127] = T[3]; } else D[o + 127] = 0;
+  const Wd = p.wounds; for (let i = 0; i < 8; i++) { const b = o + 128 + i * 4, w = Wd && Wd[i]; if (!w) { D[b + 3] = 0; break; } D[b] = w.x; D[b + 1] = w.y; D[b + 2] = w.z; D[b + 3] = Math.floor(w.run * 100) + w.r; }
   const R = p.rag;
   if (R && R.splat) pskSquash(D, o, R.splat, B, px, pz);
   S.row.array[S.n++] = r;
@@ -393,3 +419,67 @@ function pskGearDraw(p, M, D, o, only) {   // only: 'head' (a head on its own) o
 }
 // sRGB hex -> the linear colour the shader wants, with how much of it (a uniform's tint)
 function pskTint(hex, k = 1) { const c = C(hex); return [c.r, c.g, c.b, k]; }
+// ---------- bullet holes: where a shot went into (and out of) the drawn body, in the model's rest-pose space ----------
+const PSK_PART_R = [0.15, 0.11, 0.06, 0.05, 0.06, 0.05, 0.08, 0.06, 0.08, 0.06];   // about how thick each part is
+const PSK_PART_LIMB = { 2: 'armL', 3: 'armL', 4: 'armR', 5: 'armR', 6: 'legL', 7: 'legL', 8: 'legR', 9: 'legR' };
+const PSK_LIMB_PART = { armL: 2, armR: 4, legL: 6, legR: 8, head: 1 };
+const _bhI = new Float64Array(9);
+function pskInv(D, b, out) {   // the inverse of the 3x3 part of a written part matrix; returns its determinant
+  const a = D[b], c = D[b + 1], e = D[b + 2], f = D[b + 4], g = D[b + 5], h = D[b + 6], i = D[b + 8], j = D[b + 9], k = D[b + 10];
+  const A = g * k - h * j, B = h * i - f * k, Cc = f * j - g * i, det = a * A + c * B + e * Cc; if (Math.abs(det) < 1e-9) return 0;
+  const r = 1 / det;
+  out[0] = A * r; out[1] = (e * j - c * k) * r; out[2] = (c * h - e * g) * r;
+  out[3] = B * r; out[4] = (a * k - e * i) * r; out[5] = (e * f - a * h) * r;
+  out[6] = Cc * r; out[7] = (c * i - a * j) * r; out[8] = (a * g - c * f) * r;
+  return det;
+}
+function pskPartVerts(M, k) {   // the rest-pose vertices that follow part k (built once per model)
+  if (!M.partV) M.partV = [];
+  if (M.partV[k]) return M.partV[k];
+  const g = M.geo[0], P = g.attributes.position.array, B = g.attributes.aBones.array, Wt = g.attributes.aW.array, out = [];
+  for (let i = 0; i < B.length; i++) { const b0 = B[i] & 15, b1 = B[i] >> 4; if ((Wt[i] >= 128 ? b0 : b1) === k) out.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
+  return (M.partV[k] = new Float32Array(out));
+}
+// the shot (through world point h, along unit d): which part it hit, and the skin where it went in and came out
+function pskBodyHit(p, hx, hy, hz, dx, dy, dz) {
+  const F = p.pskF; if (!F || !(p.model >= 0) || p.pskP !== F.pass) return null;
+  const M = PSK.models[p.model], D = F.data, o = p.pskO, parts = M.bind.parts;
+  let bk = -1, bd = 1e9, px = 0, py = 0, pz = 0, ux = 0, uy = 0, uz = 0;
+  for (let k = 0; k < 10; k++) {
+    const b = o + k * 12; if (!pskInv(D, b, _bhI)) continue;   // a limb that's come off is folded away on the body
+    const I = _bhI, rx = hx - D[b + 3], ry = hy - D[b + 7], rz = hz - D[b + 11];
+    const x = I[0] * rx + I[1] * ry + I[2] * rz, y = I[3] * rx + I[4] * ry + I[5] * rz, z = I[6] * rx + I[7] * ry + I[8] * rz;
+    const pa = parts[k], ax = x - pa.A[0], ay = y - pa.A[1], az = z - pa.A[2], u = clamp(ax * pa.d[0] + ay * pa.d[1] + az * pa.d[2], 0, pa.len);
+    const dist = Math.hypot(ax - pa.d[0] * u, ay - pa.d[1] * u, az - pa.d[2] * u) - PSK_PART_R[k];
+    if (dist < bd) {
+      bd = dist; bk = k; px = x; py = y; pz = z;
+      ux = I[0] * dx + I[1] * dy + I[2] * dz; uy = I[3] * dx + I[4] * dy + I[5] * dz; uz = I[6] * dx + I[7] * dy + I[8] * dz;
+    }
+  }
+  if (bk < 0 || bd > 0.4) return null;
+  const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+  // the first and the last of that part's vertices along the line of the shot
+  const V = pskPartVerts(M, bk), ox = px - ux * 0.7, oy = py - uy * 0.7, oz = pz - uz * 0.7;
+  let iIn = -1, iOut = -1, tIn = 1e9, tOut = -1e9;
+  for (const rad of [0.025, 0.05, 0.09]) {
+    const r2 = rad * rad;
+    for (let i = 0; i < V.length; i += 3) {
+      const wx = V[i] - ox, wy = V[i + 1] - oy, wz = V[i + 2] - oz, t = wx * ux + wy * uy + wz * uz, q = wx * wx + wy * wy + wz * wz - t * t;
+      if (q > r2) continue;
+      if (t < tIn) { tIn = t; iIn = i; } if (t > tOut) { tOut = t; iOut = i; }
+    }
+    if (iIn >= 0) break;
+  }
+  if (iIn < 0) return null;
+  return { k: bk, x: V[iIn], y: V[iIn + 1], z: V[iIn + 2], out: tOut - tIn > 0.06, ox: V[iOut], oy: V[iOut + 1], oz: V[iOut + 2] };
+}
+// add a hole (r: its radius, run: how far the blood will run down from it); one close to an earlier hole makes that one bigger
+function pskAddWound(p, x, y, z, r, run, keep) {
+  if (!(p.model >= 0)) return;
+  const L = p.wounds || (p.wounds = []);
+  for (const w of L) if ((w.x - x) ** 2 + (w.y - y) ** 2 + (w.z - z) ** 2 < (w.r * 0.9) ** 2) { w.r = Math.min(0.12, Math.max(w.r, r) * 1.12); w.max = Math.max(w.max, run); return; }
+  if (L.length >= 8) { let j = -1; for (let i = 0; i < L.length; i++) if (!L[i].keep && (j < 0 || L[i].r < L[j].r)) j = i; if (j < 0) return; L.splice(j, 1); }   // full: the smallest hole goes (never a stump)
+  L.push({ x, y, z, r: Math.min(0.12, r), run: 0, max: run, keep: !!keep });
+}
+// where a limb (or the head) joins the body, in rest-pose space: the stump
+function pskStump(p, name) { if (!(p.model >= 0)) return; const A = PSK.models[p.model].bind.parts[PSK_LIMB_PART[name]].A; pskAddWound(p, A[0], A[1], A[2], 0.085, 0.3, true); }

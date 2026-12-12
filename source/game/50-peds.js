@@ -87,6 +87,7 @@ function pedColors(p, look) {   // (dressing someone up in colours puts them in 
 const LOOKS = { accountant: { hair: '#8c8c8c', shirt: '#4a4f5a', pants: '#2a2d33' }, clerk: { shirt: '#2f7d5b', pants: '#25272d' }, cop: { hair: '#0d0e12', shirt: '#1d2c4d', pants: '#141a2a' }, partner: { hair: '#1b1410', shirt: '#151518', pants: '#151518' } };
 function initPed(p, x, z, kind) {
   Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, beach: null, prone: false, thief: null, roofY: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
+  p.wounds = null; p.bleed = 0; p.bleedBy = false; p.hp = null;
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
   const mi = pskPick(kind); if (mi >= 0) { pskFit(p, mi, rand(0.95, 1.05)); p.skin = PED.skin; hidePed(p); pskDress(p, kind); }   // a real person
@@ -369,10 +370,115 @@ function detach(p, name) {
   R.ends[Lm.mesh] = [ni, R.ends[Lm.mesh][1]];
   if (name === 'head') R.ends.head = [ni, 0];
   R.det[name] = true;
+  pskStump(p, name); if (!p.dead && !p.isHero) { p.bleed = (p.bleed || 0) + (name === 'head' ? 99 : 7); if (p.hp == null) p.hp = p.cop ? 75 : 40; }
   const kick = () => rand(-2.5, 2.5);
   for (const i of [ni, ...childOf]) { R.prev[i * 3] -= kick() * RSTEP; R.prev[i * 3 + 1] -= rand(1, 3) * RSTEP; R.prev[i * 3 + 2] -= kick() * RSTEP; }
   R.spurt.push({ i: j, t: 3.5 }, { i: ni, t: 2.5 });
   if (POT.on) potChunks(R.pos[j * 3], R.pos[j * 3 + 1] - 0.2, R.pos[j * 3 + 2], 3, 0.6);   // potato mode: a few chunks of potato fly off
+}
+// ----- joints: the distance rods alone let knees bend forwards, elbows backwards and limbs pass through the body -----
+// Knees are hinges that only fold backwards; elbows never bend backwards (the upper arm's twist covers the rest);
+// hips stop at about 130 degrees forward, 25 back, 50 out and 20 across; hands, elbows, knees and feet stay outside
+// the chest and belly (an oval, wider than deep); the legs can't pass through each other.
+const _jU = new Float64Array(3), _jL = new Float64Array(3), _jF = new Float64Array(3), _jS = new Float64Array(3);
+const JOINT_LEGS = [[9, 11, 13, 1, 'legL'], [10, 12, 14, -1, 'legR']], JOINT_ARMS = [[2, 4, 6, 'armL'], [3, 5, 7, 'armR']];
+const JOINT_OUT = [4, 5, 6, 7, 11, 12, 13, 14], JOINT_BODY = [0, 1, 2, 3, 8, 9, 10];
+function jNorm(v) { const l = Math.hypot(v[0], v[1], v[2]); if (l > 1e-9) { v[0] /= l; v[1] /= l; v[2] /= l; } return l; }
+// move b (and a little of a) so the segment a -> b points along unit d, keeping its length; carry c (the next point down) along
+function jAim(P, a, b, c, dx, dy, dz, len, wa) {
+  const ex = P[a * 3] + dx * len - P[b * 3], ey = P[a * 3 + 1] + dy * len - P[b * 3 + 1], ez = P[a * 3 + 2] + dz * len - P[b * 3 + 2], wb = 1 - wa;
+  P[b * 3] += ex * wb; P[b * 3 + 1] += ey * wb; P[b * 3 + 2] += ez * wb; P[a * 3] -= ex * wa; P[a * 3 + 1] -= ey * wa; P[a * 3 + 2] -= ez * wa;
+  if (c >= 0) { P[c * 3] += ex * wb; P[c * 3 + 1] += ey * wb; P[c * 3 + 2] += ez * wb; }
+}
+// the segment-to-segment gap; pushes the two apart to at least m (weights by where along each they touch)
+function jSegSeg(P, a, b, c, d, m) {
+  const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az;
+  const cx = P[c * 3], cy = P[c * 3 + 1], cz = P[c * 3 + 2], vx = P[d * 3] - cx, vy = P[d * 3 + 1] - cy, vz = P[d * 3 + 2] - cz;
+  const wx = ax - cx, wy = ay - cy, wz = az - cz, A = ux * ux + uy * uy + uz * uz, B = ux * vx + uy * vy + uz * vz, Cc = vx * vx + vy * vy + vz * vz, D = ux * wx + uy * wy + uz * wz, E = vx * wx + vy * wy + vz * wz;
+  const den = A * Cc - B * B; let s = den > 1e-9 ? clamp((B * E - Cc * D) / den, 0, 1) : 0, t = Cc > 1e-9 ? clamp((B * s + E) / Cc, 0, 1) : 0;
+  s = A > 1e-9 ? clamp((B * t - D) / A, 0, 1) : 0;
+  let gx = wx + ux * s - vx * t, gy = wy + uy * s - vy * t, gz = wz + uz * s - vz * t; const g = Math.hypot(gx, gy, gz);
+  if (g >= m) return;
+  if (g < 1e-5) { gx = _jL[0]; gy = _jL[1]; gz = _jL[2]; } else { gx /= g; gy /= g; gz /= g; }
+  const push = (m - g) * 0.5, wa = 1 - s, wb = s, wc = 1 - t, wd = t, na = push / (wa * wa + wb * wb), nc = push / (wc * wc + wd * wd);
+  P[a * 3] += gx * na * wa; P[a * 3 + 1] += gy * na * wa; P[a * 3 + 2] += gz * na * wa; P[b * 3] += gx * na * wb; P[b * 3 + 1] += gy * na * wb; P[b * 3 + 2] += gz * na * wb;
+  P[c * 3] -= gx * nc * wc; P[c * 3 + 1] -= gy * nc * wc; P[c * 3 + 2] -= gz * nc * wc; P[d * 3] -= gx * nc * wd; P[d * 3 + 1] -= gy * nc * wd; P[d * 3 + 2] -= gz * nc * wd;
+}
+function ragJoints(p, R) {
+  const P = R.pos, sc = p.scale || 1, det = R.det;
+  // the body's frame: up the spine, left across the hips, forward
+  const U = _jU, L = _jL, F = _jF;
+  U[0] = P[3] - P[24]; U[1] = P[4] - P[25]; U[2] = P[5] - P[26]; const spine = jNorm(U);
+  L[0] = P[27] - P[30]; L[1] = P[28] - P[31]; L[2] = P[29] - P[32]; let d = L[0] * U[0] + L[1] * U[1] + L[2] * U[2]; L[0] -= U[0] * d; L[1] -= U[1] * d; L[2] -= U[2] * d;
+  if (jNorm(L) < 1e-4 || spine < 1e-4) return;
+  F[0] = L[1] * U[2] - L[2] * U[1]; F[1] = L[2] * U[0] - L[0] * U[2]; F[2] = L[0] * U[1] - L[1] * U[0];
+  // hips: a cone in the body's frame
+  for (const [h, k, a, side, name] of JOINT_LEGS) {
+    if (det[name]) continue;
+    let tx = P[k * 3] - P[h * 3], ty = P[k * 3 + 1] - P[h * 3 + 1], tz = P[k * 3 + 2] - P[h * 3 + 2]; const tl = Math.hypot(tx, ty, tz); if (tl < 1e-4) continue; tx /= tl; ty /= tl; tz /= tl;
+    const tf = tx * F[0] + ty * F[1] + tz * F[2], tu = tx * U[0] + ty * U[1] + tz * U[2], to = (tx * L[0] + ty * L[1] + tz * L[2]) * side;
+    const fa = Math.atan2(tf, -tu), la = Math.asin(clamp(to, -1, 1)), fa2 = clamp(fa, -0.45, 2.25), la2 = clamp(la, -0.35, 0.9);
+    if (fa2 !== fa || la2 !== la) {
+      const cl = Math.cos(la2), sf = Math.sin(fa2) * cl, su = -Math.cos(fa2) * cl, so = Math.sin(la2) * side;
+      jAim(P, h, k, a, F[0] * sf + U[0] * su + L[0] * so, F[1] * sf + U[1] * su + L[1] * so, F[2] * sf + U[2] * su + L[2] * so, tl, 0.25);
+    }
+  }
+  // knees: hinges about the hip line, folding backwards only (a little sideways for the thigh's twist)
+  for (const [h, k, a, , name] of JOINT_LEGS) {
+    if (det[name]) continue;
+    let tx = P[k * 3] - P[h * 3], ty = P[k * 3 + 1] - P[h * 3 + 1], tz = P[k * 3 + 2] - P[h * 3 + 2]; const tl = Math.hypot(tx, ty, tz); if (tl < 1e-4) continue; tx /= tl; ty /= tl; tz /= tl;
+    const dl = L[0] * tx + L[1] * ty + L[2] * tz, ax = _jS; ax[0] = L[0] - tx * dl; ax[1] = L[1] - ty * dl; ax[2] = L[2] - tz * dl; if (jNorm(ax) < 0.3) continue;
+    const bx = ax[1] * tz - ax[2] * ty, by = ax[2] * tx - ax[0] * tz, bz = ax[0] * ty - ax[1] * tx;   // backwards, square to the thigh
+    const sx = P[a * 3] - P[k * 3], sy = P[a * 3 + 1] - P[k * 3 + 1], sz = P[a * 3 + 2] - P[k * 3 + 2], sl = Math.hypot(sx, sy, sz); if (sl < 1e-4) continue;
+    const sa = sx * tx + sy * ty + sz * tz, sb = sx * bx + sy * by + sz * bz, sw = sx * ax[0] + sy * ax[1] + sz * ax[2];
+    const sb2 = Math.max(sb, 0), lim = 0.35 * sb2 + 0.08 * sl, sw2 = clamp(sw, -lim, lim);
+    if (sb2 === sb && sw2 === sw) continue;
+    let nx = sa * tx + sb2 * bx + sw2 * ax[0], ny = sa * ty + sb2 * by + sw2 * ax[1], nz = sa * tz + sb2 * bz + sw2 * ax[2]; const nl = Math.hypot(nx, ny, nz) || 1;
+    jAim(P, k, a, -1, nx / nl, ny / nl, nz / nl, sl, 0.2);
+  }
+  // elbows: never backwards past straight (any other way is the upper arm turning)
+  const Sx = P[6] - P[9], Sy = P[7] - P[10], Sz = P[8] - P[11], Sl = Math.hypot(Sx, Sy, Sz) || 1;
+  for (const [s, e, w, name] of JOINT_ARMS) {
+    if (det[name]) continue;
+    let tx = P[e * 3] - P[s * 3], ty = P[e * 3 + 1] - P[s * 3 + 1], tz = P[e * 3 + 2] - P[s * 3 + 2]; const tl = Math.hypot(tx, ty, tz); if (tl < 1e-4) continue; tx /= tl; ty /= tl; tz /= tl;
+    const dl = (Sx * tx + Sy * ty + Sz * tz) / Sl, ax = _jS; ax[0] = Sx / Sl - tx * dl; ax[1] = Sy / Sl - ty * dl; ax[2] = Sz / Sl - tz * dl; if (jNorm(ax) < 0.3) continue;
+    const bx = ax[1] * tz - ax[2] * ty, by = ax[2] * tx - ax[0] * tz, bz = ax[0] * ty - ax[1] * tx;
+    const fx = P[w * 3] - P[e * 3], fy = P[w * 3 + 1] - P[e * 3 + 1], fz = P[w * 3 + 2] - P[e * 3 + 2], fl = Math.hypot(fx, fy, fz); if (fl < 1e-4) continue;
+    const fb = fx * bx + fy * by + fz * bz, cap = 0.04 * fl; if (fb <= cap) continue;
+    let nx = fx - bx * (fb - cap), ny = fy - by * (fb - cap), nz = fz - bz * (fb - cap); const nl = Math.hypot(nx, ny, nz) || 1;
+    jAim(P, e, w, -1, nx / nl, ny / nl, nz / nl, fl, 0.2);
+  }
+  // nothing through the chest or belly: an oval round the spine, 0.36 wide and 0.22 deep (plus the limb's own thickness),
+  // rounded off below the pelvis and above the neck. A hand or elbow trapped between the body and the ground slides out sideways.
+  const bcap = 0.13 * sc, top = spine + bcap;
+  for (const i of JOINT_OUT) {
+    if ((i === 4 || i === 6) && det.armL || (i === 5 || i === 7) && det.armR || (i === 11 || i === 13) && det.legL || (i === 12 || i === 14) && det.legR) continue;
+    const k = i * 3, wx = P[k] - P[24], wy = P[k + 1] - P[25], wz = P[k + 2] - P[26], u = wx * U[0] + wy * U[1] + wz * U[2];
+    if (u <= -bcap || u >= top) continue;   // below the hips or above the shoulders
+    const t = u < 0 ? Math.sqrt(1 - (u / bcap) ** 2) : u > spine ? Math.sqrt(1 - ((u - spine) / bcap) ** 2) : 1;
+    const lx = wx * L[0] + wy * L[1] + wz * L[2], lf = wx * F[0] + wy * F[1] + wz * F[2], r = PT_RAD[i] * sc * 0.8, ex = (0.17 * sc * Math.min(1.15, p.fat || 1) + r) * t, ef = (0.11 * sc + r) * t;
+    const q = (lx / ex) ** 2 + (lf / ef) ** 2; if (q >= 1) continue;
+    let nlx = lx, nlf = lf; if (q < 1e-6) nlf = ef * (i >= 11 ? 1 : 0.5); else { const m = 1 / Math.sqrt(q); nlx *= m; nlf *= m; }
+    let dx = (nlx - lx) * L[0] + (nlf - lf) * F[0], dy = (nlx - lx) * L[1] + (nlf - lf) * F[1], dz = (nlx - lx) * L[2] + (nlf - lf) * F[2];
+    if (dy < 0) {
+      const gy = heightAt(P[k], P[k + 2], P[k + 1]) + PT_RAD[i] * sc;
+      if (P[k + 1] + dy * 0.85 < gy) {
+        // the shortest way out that doesn't go into the ground: across, or to the front or back; failing that, the body comes up off it
+        const sx = ex * Math.sqrt(Math.max(0, 1 - (lf / ef) ** 2)), sf = ef * Math.sqrt(Math.max(0, 1 - (lx / ex) ** 2));
+        let bl = 1e9, bx = 0, by = 0, bz = 0;
+        for (const [cx, cf] of [[sx, lf], [-sx, lf], [lx, sf], [lx, -sf]]) {
+          const ax = (cx - lx) * L[0] + (cf - lf) * F[0], ay = (cx - lx) * L[1] + (cf - lf) * F[1], az = (cx - lx) * L[2] + (cf - lf) * F[2], l2 = ax * ax + ay * ay + az * az;
+          if (l2 < bl && P[k + 1] + ay * 0.85 >= gy - 0.01) { bl = l2; bx = ax; by = ay; bz = az; }
+        }
+        if (bl === 1e9) { for (const j of JOINT_BODY) { P[j * 3] -= dx * 0.85; P[j * 3 + 1] -= dy * 0.85; P[j * 3 + 2] -= dz * 0.85; } continue; }
+        dx = bx; dy = by; dz = bz;
+      }
+    }
+    P[k] += dx * 0.85; P[k + 1] += dy * 0.85; P[k + 2] += dz * 0.85;
+    for (const j of [8, 9, 10]) { P[j * 3] -= dx * 0.05; P[j * 3 + 1] -= dy * 0.05; P[j * 3 + 2] -= dz * 0.05; }
+  }
+  // the legs can't pass through each other
+  if (!det.legL && !det.legR) { const m = 0.12 * sc; jSegSeg(P, 11, 13, 12, 14, m); jSegSeg(P, 9, 11, 12, 14, m); jSegSeg(P, 11, 13, 10, 12, m); jSegSeg(P, 9, 11, 10, 12, m * 0.9); }
 }
 function ragTick(p, R) {
   const P = R.pos, Q = R.prev, n = R.n, g = RGRAV * RSTEP * RSTEP;
@@ -393,6 +499,7 @@ function ragTick(p, R) {
       const f = (d - c.r) / d * 0.5;
       P[a] += dx * f; P[a + 1] += dy * f; P[a + 2] += dz * f; P[b] -= dx * f; P[b + 1] -= dy * f; P[b + 2] -= dz * f;
     }
+    ragJoints(p, R);
     if (it % 2 === 1) for (let i = 0; i < n; i++) {
       const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2]) + r;
       if (P[k + 1] < gh) { if (i < 2 || i === 8) landY = gh - r; P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
@@ -465,8 +572,11 @@ function hitPed(p, v, pvx, pvz, ps) {
   const byPlayer = v === G.player;
   if (byPlayer && v.bomb && ps > 2.5) wreckVehicle(v, 'hero');   // bombing mode
   toRagdoll(p, pvx, pvz, ps, v);
-  const fatal = ps > 6.5 || Math.random() < (ps - 3) / 7;
-  if (fatal) killPed(p, byPlayer); else if (byPlayer) addHeat(0.35, 1, true);
+  const fatal = ps > 5.5 || Math.random() < (ps - 2.5) / 5;
+  if (fatal) killPed(p, byPlayer); else {
+    if (byPlayer) addHeat(0.35, 1, true);
+    if (ps > 4) { if (p.hp == null) p.hp = p.cop ? 75 : 40; p.bleed = (p.bleed || 0) + rand(0.4, 1.4) * ps / 6; p.bleedBy = p.bleedBy || byPlayer; }   // hurt inside: they may not make it
+  }
   SFX.thud(ps, p.x, p.z);
   if (byPlayer) { G.shake = Math.max(G.shake, Math.min(0.25, ps * 0.012)); if (ps > 4) feed(fatal ? pick(['Pedestrian down', 'That one is not getting up', 'Hit and run']) : 'Pedestrian clipped', fatal ? 'red' : ''); }
   if (settings.gore !== 'off' && fatal) {
@@ -485,18 +595,86 @@ function pedsExplosion(x, y, z, power, src) {
   for (const p of PED.list) {
     if (!p.active || p.remote) continue;
     const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz, Math.max(0, Math.abs(p.y + 0.9 - y) - 1.2));   // height counts: a blast in the street can't reach a parachutist
-    if (p.rag) { const P = p.rag.pos; const ddx = P[24] - x, ddz = P[26] - z, dd = Math.hypot(ddx, ddz, Math.max(0, Math.abs(P[25] - y) - 1.2)); if (dd < 10 * power) { p.rag.asleep = false; p.rag.still = 0; const f = (1 - dd / (10 * power)) * 14 * power; for (let i = 0; i < p.rag.n; i++) { p.rag.prev[i * 3] -= ddx / (dd || 1) * f * RSTEP; p.rag.prev[i * 3 + 1] -= f * 0.8 * RSTEP; p.rag.prev[i * 3 + 2] -= ddz / (dd || 1) * f * RSTEP; } } continue; }
+    if (p.rag) {
+      const P = p.rag.pos; const ddx = P[24] - x, ddz = P[26] - z, dd = Math.hypot(ddx, ddz, Math.max(0, Math.abs(P[25] - y) - 1.2));
+      if (dd < 10 * power) {
+        p.rag.asleep = false; p.rag.still = 0; const f = (1 - dd / (10 * power)) * 14 * power; for (let i = 0; i < p.rag.n; i++) { p.rag.prev[i * 3] -= ddx / (dd || 1) * f * RSTEP; p.rag.prev[i * 3 + 1] -= f * 0.8 * RSTEP; p.rag.prev[i * 3 + 2] -= ddz / (dd || 1) * f * RSTEP; }
+        if (!p.isHero && !p.remote) { blastLimbs(p, dd, power, x, y, z); if (!p.dead && dd < 8 * power) killPed(p, isPlayerSrc(src)); }   // lying there, still in reach: the same as standing
+      }
+      continue;
+    }
     if (d < 11 * power) {
       let f = (1 - d / (11 * power)) * 16 * power; const nx = dx / (d || 1), nz = dz / (d || 1);
       const spared = p.isHero && BOOM.pug && d > 14;   // a pug bomb knocks you flat from a distance, it only kills up close
       if (spared) f = Math.min(f, 9);
       toRagdoll(p, nx * f, nz * f, f, null);
       if (p.isHero) { HERO.hurtT = 0; heroDamage(spared ? Math.min(f * 7, 25) : f * 7, 'blast'); continue; }
-      if (d < 7 * power) {
+      if (settings.gore !== 'off') pedShrapnel(p, x, y, z, d < 8 * power ? 4 : 2);
+      if (d < 8 * power) {
         killPed(p, isPlayerSrc(src));
-        if (settings.gore !== 'off') { bloodBurst(p.x, p.y + 1, p.z, nx * f, nz * f, 16, 1.2); if (settings.gore === 'high' && d < 4) { detach(p, pick(['armL', 'armR', 'legL', 'legR'])); if (Math.random() < 0.5) detach(p, pick(['armL', 'legR'])); } }
-      }
+        if (settings.gore !== 'off') bloodBurst(p.x, p.y + 1, p.z, nx * f, nz * f, 16, 1.2);
+      } else { if (p.hp == null) p.hp = p.cop ? 75 : 40; p.bleed = (p.bleed || 0) + rand(1, 3) * (1 - d / (11 * power)) * 2; p.bleedBy = p.bleedBy || isPlayerSrc(src); }   // caught by the edge of it: shrapnel
+      blastLimbs(p, d, power, x, y, z);
     } else if (d < 45) panic(p, x, z);
+  }
+}
+// ---------- gore: bits, sprays, limbs off in a blast, bleeding out ----------
+// chunks of meat and bone thrown along (dx, dy, dz); potato mode: chunks of potato
+function gibs(x, y, z, dx, dy, dz, n, sp) {
+  if (settings.gore === 'off' || n <= 0) return;
+  if (POT.on) { potChunks(x, y, z, Math.max(1, Math.round(n * 0.6)), sp / 6); return; }
+  for (let i = 0; i < n; i++) {
+    const c = Math.random(), k = rand(0.4, 1.1);
+    FX.debris.emit(x + rand(-0.1, 0.1), y + rand(-0.1, 0.1), z + rand(-0.1, 0.1), dx * sp * k + rand(-1.6, 1.6), dy * sp * k * 0.6 + rand(1, 3.5), dz * sp * k + rand(-1.6, 1.6), rand(2.5, 4), rand(0.035, 0.1), c < 0.55 ? SPLAT_COL.meat : c < 0.85 ? SPLAT_COL.gut : SPLAT_COL.bone, 1, 18, 0.3, 0, 3);
+  }
+}
+// a jet of blood out along (dx, dy, dz): the way a bullet came out
+function bloodSpray(x, y, z, dx, dy, dz, n, sp) {
+  if (settings.gore === 'off') return;
+  const m = settings.gore === 'high' ? 1 : 0.45;
+  for (let k = 0; k < n * m; k++) { const v = sp * rand(0.35, 1.2); FX.blood.emit(x, y, z, dx * v + rand(-0.9, 0.9), dy * v + rand(0, 1.6), dz * v + rand(-0.9, 0.9), rand(0.5, 1.1), rand(0.025, 0.08), Math.random() < 0.5 ? COL.blood : COL.blood2, 1, 16, 0.4, 0, 1); }
+}
+// shrapnel: n small holes on the side facing the blast
+function pedShrapnel(p, x, y, z, n) {
+  const P = p.rag ? p.rag.pos : p.pts; if (!P) return;
+  for (let i = 0; i < n; i++) {
+    const j = pick([0, 8, 8, 1, 4, 5, 11, 12]), tx = P[j * 3] + rand(-0.12, 0.12), ty = P[j * 3 + 1] + rand(-0.15, 0.15), tz = P[j * 3 + 2] + rand(-0.12, 0.12);
+    let dx = tx - x, dy = ty - y, dz = tz - z; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+    const h = pskBodyHit(p, tx, ty, tz, dx, dy, dz); if (h) pskAddWound(p, h.x, h.y, h.z, rand(0.018, 0.032), rand(0.08, 0.22));
+  }
+}
+// limbs off in a blast: the closer, the more (a lot less on the low gore setting, none with it off)
+function blastLimbs(p, d, power, x, y, z) {
+  if (settings.gore === 'off' || p.isHero || p.remote) return;
+  const high = settings.gore === 'high', R = p.rag; if (!R) return;
+  const pl = clamp(1.15 - d / (6.5 * power), 0, 0.95) * (high ? 1 : 0.45); if (pl <= 0) return;
+  const opts = ['armL', 'armR', 'legL', 'legR'].sort(() => Math.random() - 0.5); let n = 0;
+  for (const name of opts) if (!R.det[name] && Math.random() < pl * (n ? 0.5 : 1)) { detach(p, name); n++; }
+  if (high && !R.det.head && Math.random() < pl * 0.3) { detach(p, 'head'); n++; }
+  if (n) {
+    const P = R.pos, bx = P[24], by = P[25] + 0.3, bz = P[26]; let ox = bx - x, oz = bz - z; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+    gibs(bx, by, bz, ox, 0.8, oz, (high ? 6 : 3) * n, 7); bloodSpray(bx, by, bz, ox, 0.6, oz, 14 * n, 5);
+  }
+}
+// someone wounded and still alive: losing blood (a little less as it clots), dripping as they go, down when it runs out
+function pedBleed(p, dt) {
+  const Wd = p.wounds;
+  if (Wd && (!p.dead || p.deadT < 40)) for (const w of Wd) if (w.run < w.max) w.run = Math.min(w.max, w.run + dt * 0.03);   // the blood running down from each hole
+  if (!(p.bleed > 0) || p.dead || p.isHero || p.remote) return;
+  if (p.hp == null) p.hp = p.cop ? 75 : 40;
+  p.hp -= p.bleed * dt; p.bleed *= Math.exp(-dt * 0.05);
+  const R = p.rag, x = R ? R.pos[24] : p.x, z = R ? R.pos[26] : p.z, y = R ? R.pos[25] : p.y + 0.95;
+  p.dripT = (p.dripT || 0) - dt;
+  if (settings.gore !== 'off' && p.dripT <= 0) {
+    p.dripT = rand(0.12, 0.35) / Math.min(3, Math.max(0.4, p.bleed));
+    FX.blood.emit(x + rand(-0.15, 0.15), y, z + rand(-0.15, 0.15), rand(-0.2, 0.2), -0.3, rand(-0.2, 0.2), 0.8, rand(0.03, 0.06), COL.blood, 1, 16, 0.3, 0, 1);
+    const moved = Math.hypot(x - (p.dripX ?? 1e9), z - (p.dripZ ?? 1e9));
+    if (moved > 1.1 || (moved > 0.2 && GT - (p.dripD || -9) > 2.5)) { p.dripX = x; p.dripZ = z; p.dripD = GT; const ry = p.roofY != null ? p.roofY : R ? Math.max(heightAt(x, z), roofAt(x, z, y)) : p.y; DECALS.splat(x + rand(-0.2, 0.2), z + rand(-0.2, 0.2), rand(0.14, 0.32) * Math.min(2, 0.6 + p.bleed * 0.25), 0, 0, ry); }
+  }
+  if (p.hp <= 0) {
+    if (!p.rag) toRagdoll(p, Math.sin(p.h) * 0.8, Math.cos(p.h) * 0.8, 0.6, null);   // they stagger and go down
+    killPed(p, !!p.bleedBy);
+    const F = PF(); if (p.bleedBy && F && Math.hypot(x - F.x, z - F.z) < 80 && GT - (PED.bledT || -9) > 5) { PED.bledT = GT; feed(pick(['Someone bled out', 'They didn’t make it', 'Bled out on the pavement']), 'red'); }
   }
 }
 function vehiclePedHits() {
@@ -547,6 +725,8 @@ function updatePeds(dt) {
   const cx = camera.position.x, cz = camera.position.z;
   pskBegin(PED.skin);
   for (const p of PED.list) {
+    if (!p.active) continue;
+    if (p.wounds || p.bleed > 0) pedBleed(p, dt);
     if (!p.active) continue;
     if (p.rag) {
       const R = p.rag; R.acc += dt; let n = 0;

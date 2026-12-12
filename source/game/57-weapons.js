@@ -183,23 +183,47 @@ function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
 }
 
 // ---------- hits ----------
-function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer, part) {
+function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer, part, hx, hz, dist) {
   const isHead = part ? part === 'head' : hy > q.y + 1.5 * q.scale;   // the ray cast says which part it hit; otherwise go by height
   if (q.remote) { if (byPlayer) netHit(q.remote, dmg * (isHead ? 2 : 1)); if (settings.gore !== 'off') bloodBurst(q.x, Math.min(hy, q.y + 1.7), q.z, dx * 2, dz * 2, 4, 0.5); return; }
   if (q.isHero) { heroDamage(dmg, 'gun'); return; }
-  const head = !q.rag && isHead;
-  q.hp = (q.hp == null ? (q.cop ? 75 : 40) : q.hp) - dmg * (head ? 3 : 1);
+  const wp = byPlayer ? WEAPONS[ARMS.cur] : null, big = dmg >= 100, pellet = !!(wp && wp.pellets > 1), close = dist == null || dist < 7;
+  // where it went in: the body as it was last drawn says which part, and where on the skin
+  const hit = hx != null ? pskBodyHit(q, hx, hy, hz, dx, dy, dz) : null;
+  const zone = hit ? (hit.k === 1 ? 'head' : hit.k === 0 ? 'torso' : 'limb') : (!q.rag && isHead ? 'head' : 'torso'), head = zone === 'head', wasDead = q.dead;
+  q.hp = (q.hp == null ? (q.cop ? 75 : 40) : q.hp) - dmg * (head ? 3 : zone === 'torso' ? 1.4 : 0.75);
+  if (head || (zone === 'torso' && (big || Math.random() < 0.22))) q.hp = Math.min(q.hp, 0);   // the head, the heart, the spine: down for good
+  // bleeding: an artery or not (about half the leg wounds from a pistol are survivable)
+  if (!wasDead) { q.bleed = (q.bleed || 0) + (zone === 'torso' ? rand(1.6, 2.8) : rand(0.2, 0.9)) * Math.min(3, dmg / 25) * (pellet ? 0.5 : 1); q.bleedBy = q.bleedBy || byPlayer; if (zone === 'limb') q.run = Math.min(q.run, 3.4); }
   if (!q.rag) toRagdoll(q, dx * force, dz * force, 3.4, null);
   else { const R = q.rag; R.asleep = false; R.still = 0; for (let i = 0; i < R.n; i++) { const w = 1 / (1 + Math.hypot(R.pos[i * 3] - q.x, R.pos[i * 3 + 2] - q.z)); R.prev[i * 3] -= dx * force * 0.4 * w * RSTEP; R.prev[i * 3 + 2] -= dz * force * 0.4 * w * RSTEP; } }
-  const P = q.rag.pos, bx = head ? P[0] : P[3 * 8], by = head ? P[1] : P[25] + 0.2, bz = head ? P[2] : P[26];
-  if (settings.gore !== 'off') { bloodBurst(bx, by, bz, dx * 4, dz * 4, head ? 14 : 7, head ? 1.1 : 0.8); if (settings.gore === 'high' && Math.random() < 0.25) DECALS.splat(bx + dx * 1.2, bz + dz * 1.2, rand(0.3, 0.6), 0); }
+  const P = q.rag.pos, bx = hit ? hx : head ? P[0] : P[3 * 8], by = hit ? hy : head ? P[1] : P[25] + 0.2, bz = hit ? hz : head ? P[2] : P[26];
+  if (settings.gore !== 'off') {
+    const high = settings.gore === 'high';
+    // the hole, and a bigger one where it came out
+    if (hit) {
+      const r = big ? 0.045 : pellet ? 0.02 : dmg >= 27 ? 0.03 : 0.025;
+      pskAddWound(q, hit.x, hit.y, hit.z, r, rand(0.12, 0.3));
+      if (hit.out && !pellet && dmg >= 25) pskAddWound(q, hit.ox, hit.oy, hit.oz, r * (big ? 1.8 : 1.35), rand(0.15, 0.35));
+    } else if (q.model < 0 && q.slot != null) { const M = q.meshSet || PED.mesh; M.torso.getColorAt(q.slot, _v3c); _v3c.lerp(COL.blood2, 0.15); M.torso.setColorAt(q.slot, _v3c); M.torso.instanceColor.needsUpdate = true; }   // the blocky look: soaking through the shirt
+    // a little back toward the gun, most of it out the far side, and bits with it
+    bloodBurst(bx, by, bz, dx * 4, dz * 4, head ? 14 : 7, head ? 1.1 : 0.8);
+    bloodSpray(bx + dx * 0.2, by + dy * 0.2, bz + dz * 0.2, dx, dy, dz, big ? 46 : head ? 22 : pellet ? 4 : 12, big ? 10 : 5.5);
+    const nG = big ? 5 + (Math.random() * 5 | 0) : pellet ? (close && Math.random() < 0.45 ? 1 + (Math.random() < 0.4 ? 1 : 0) : 0) : (Math.random() < (head ? 0.8 : 0.35) ? 1 + (head ? 2 : 0) : 0);
+    gibs(bx + dx * 0.2, by, bz + dz * 0.2, dx, dy, dz, high ? nG : nG >> 1, big ? 8 : 4.5);
+    if (Math.random() < (high ? 0.45 : 0.2)) DECALS.splat(bx + dx * rand(0.8, 2.2), bz + dz * rand(0.8, 2.2), rand(0.3, big ? 1.1 : 0.6), 0, 0, q.rag ? Math.max(heightAt(bx, bz), roofAt(bx, bz, P[25] + 0.3)) : q.y);
+    // the .50 takes an arm or a leg off, and so does a shotgun up close now and then
+    const limb = hit && PSK_PART_LIMB[hit.k];
+    if (high && limb && !q.rag.det[limb] && (big || (pellet && close && Math.random() < 0.08))) { detach(q, limb); gibs(bx, by, bz, dx, dy, dz, 5, 6); bloodSpray(bx, by, bz, dx, 0.3, dz, 20, 4); }
+  }
   if (q.hp <= 0 && !q.dead) {
     killPed(q, byPlayer);
     if (byPlayer && WEAPONS[ARMS.cur].sniper) { const F = PF(); if (F && Math.hypot(q.x - F.x, q.z - F.z) >= 100) G.stats.snipes = (G.stats.snipes || 0) + 1; }
-    if (head && settings.gore === 'high' && dmg * 3 >= 60) detach(q, 'head');
+    if (head && settings.gore === 'high' && (dmg * 3 >= 60 || (pellet && close && Math.random() < 0.3)) && !q.rag.det.head) { detach(q, 'head'); gibs(P[0], P[1], P[2], dx, dy, dz, 7, 6); bloodSpray(P[0], P[1], P[2], dx, dy, dz, 30, 6); }
     if (byPlayer && q.cop) { feed('Officer down', 'red'); dropPickup(q.x, q.z); }
-  } else if (byPlayer) { addHeat(q.cop ? 0.6 : 0.3, q.cop ? 2 : 1, true); }
+  } else if (byPlayer && !wasDead) { addHeat(q.cop ? 0.6 : 0.3, q.cop ? 2 : 1, true); }
 }
+const _v3c = new THREE.Color();
 function shotHitPlane(pl, x, y, z, dmg, byPlayer) {
   sparks(x, y, z, 3);
   if (pl.remote) { if (byPlayer) netHit(pl.remote, dmg); return; }
@@ -237,7 +261,7 @@ function applyShot(o, d, w, byPlayer, ignoreV, ignoreHero) {
   storeShot(h, byPlayer);
   if (byPlayer) gasShot(o, d, h);
   if (byPlayer && h.type === 'world' && (w.sniper || (w.spin && Math.random() < 0.05))) voxBlast(h.x - d.x * 0.2, h.y, h.z - d.z * 0.2, w.sniper ? 1.3 : 0.9, w.sniper ? 0.5 : 0.25);   // the .50 knocks lumps out of walls, and so does a long burst from the minigun
-  if (h.type === 'ped') shotHitPed(h.obj, d.x, d.y, d.z, w.dmg, w.force || 4, h.y, byPlayer, h.part);
+  if (h.type === 'ped') shotHitPed(h.obj, d.x, d.y, d.z, w.dmg, w.force || 4, h.y, byPlayer, h.part, h.x, h.z, h.t);
   else if (h.type === 'car') { shotHitCar(h.obj, h.x, h.y, h.z, d.x, d.z, w.dmg, byPlayer); if (w.sniper && !h.obj.remote) { breakGlass(h.obj); const c = h.obj; c.vx += d.x * 1.5; c.vz += d.z * 1.5; } }
   else if (h.type === 'heli') { heliDamage(w.dmg * (w.pellets > 1 ? 0.8 : 1), byPlayer); sparks(h.x, h.y, h.z, 4); }
   else if (h.type === 'plane') shotHitPlane(h.obj, h.x, h.y, h.z, w.dmg * (w.pellets > 1 ? 0.8 : 1), byPlayer);
