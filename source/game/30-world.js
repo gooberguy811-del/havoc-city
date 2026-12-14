@@ -36,8 +36,9 @@ class Grid {
     return out;
   }
 }
-function heightAt(x, z) {
+function heightAt(x, z, y) {
   if (!W) return 0;
+  if (W.ter) return terGround(x, z, y);   // Perth's hills, bridges and tunnels (35r-relief.js)
   if (W.waters && waterAt(x, z)) return WATER_BED;
   let h = 0; const bg = W.blockGrid;
   const a = bg.m.get(bg.k(Math.floor(x / bg.c), Math.floor(z / bg.c)));
@@ -160,8 +161,13 @@ function genWorld(id) {
   for (const f of W.flats) flatFill(W, f, rng);
   // boundary walls
   const B = W.bounds, T = 2, wh = W.wallH || 1.4;
+  if (W.ter) {   // over the hills: in 50 m lengths, each as high as the ground along it
+    const run = (ax, az, bx, bz, w0, w1) => { const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 50); for (let k = 0; k < n; k++) { const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n; let g = 0; for (let q = 0; q <= 5; q++) g = Math.max(g, W.hills && x0 + (x1 - x0) * q / 5 > HILL.X0 ? hillsAt(x0 + (x1 - x0) * q / 5, z0 + (z1 - z0) * q / 5) : terH(x0 + (x1 - x0) * q / 5, z0 + (z1 - z0) * q / 5)); W.addBox(Math.min(x0, x1) - w0, Math.min(z0, z1) - w1, Math.max(x0, x1) + w0, Math.max(z0, z1) + w1, g + wh, 'wall'); } };
+    run(B.x0, B.z0 - T / 2, B.x1, B.z0 - T / 2, 0, T / 2); run(B.x0, B.z1 + T / 2, B.x1, B.z1 + T / 2, 0, T / 2); run(B.x0 - T / 2, B.z0, B.x0 - T / 2, B.z1, T / 2, 0); run(B.x1 + T / 2, B.z0, B.x1 + T / 2, B.z1, T / 2, 0);
+  } else {
   W.addBox(B.x0 - T, B.z0 - T, B.x1 + T, B.z0, wh, 'wall'); W.addBox(B.x0 - T, B.z1, B.x1 + T, B.z1 + T, wh, 'wall');
   W.addBox(B.x0 - T, B.z0, B.x0, B.z1, wh, 'wall'); W.addBox(B.x1, B.z0, B.x1 + T, B.z1, wh, 'wall');
+  }
   finalizeWorld(W);
   return W;
 }
@@ -169,7 +175,7 @@ function genWorld(id) {
 function addTree(W, type, x, z, s) {
   { const ps = PUG_SITES[W.id]; if (ps && Math.hypot(x - ps[0], z - ps[1]) < 6) return; }   // keep the secret pug in the open
   const t = { type, x, z, s: s || 1, r: W.rng() * TAU }; W.trees.push(t);
-  const r = type === 'oak' ? 0.4 : 0.32, gy = W.hills && x > HILL.X0 ? hillsAt(x, z) : 0;
+  const r = type === 'oak' ? 0.4 : 0.32, gy = W.hills && x > HILL.X0 ? hillsAt(x, z) : W.ter ? terAt(x, z) : 0;
   const bx = W.addBox(x - r, z - r, x + r, z + r, gy + (type === 'cactus' ? 3 : 6), 'tree'); bx.tree = t;   // 61t-breakables.js knocks it over
   if (gy > 0.5) bx.y0 = gy - 1;   // up in the hills the trunk starts at the ground, not at sea level
 }
@@ -708,14 +714,14 @@ function buildWorldMeshes(W) {
   for (const m of W.marks) L.mark.push(quadF(m[0], m[1], m[2], m[3], m[4], () => [0, 0]));
   // blocks
   for (const b of W.blocks) {
-    L.side.push(boxUV(b.x0, -0.05, b.z0, b.x1, b.h, b.z1, 3, 3));
+    L.side.push(boxUV(b.x0, b.lo != null ? b.lo : -0.05, b.z0, b.x1, b.h, b.z1, 3, 3));
     if (b.top) { const i = 3; L[b.top].push(quadF(b.x0 + i, b.z0 + i, b.x1 - i, b.z1 - i, b.h + 0.008, tile(b.top === 'lot' ? 8 : 6))); }
     if (b.paths) for (const p of b.paths) L.side.push(quadF(p[0], p[1], p[2], p[3], b.h + 0.016, tile(3)));
   }
   for (const f of W.flats) {
     if (f.tex === 'none') continue;
     const to = f.tex === 'grass' ? L.grass : f.tex === 'lot' ? L.lot : f.tex === 'dirt' ? L.dirt : L.sand;
-    for (const q of W.testZone && W.waters ? subtractRects(f, W.waters) : [f]) to.push(quadF(q.x0, q.z0, q.x1, q.z1, 0.004, tile(8)));   // water pools show through the pads
+    for (const q of W.testZone && W.waters ? subtractRects(f, W.waters) : [f]) to.push(quadF(q.x0, q.z0, q.x1, q.z1, (f.y || 0) + 0.004, tile(8)));   // water pools show through the pads
   }
   // buildings
   // facade styles: concrete offices, brick walk-ups, glass towers (stacked tiers keep their base's style)

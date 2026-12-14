@@ -163,6 +163,7 @@ function spawnGo(sp) {
   closeSpawn();
   if (G.plane) { G.plane.pilot = false; G.plane = null; } HERO.chute = null; HERO.chuteDrop = null; HERO.fly = false; HERO.web = null;
   spawnPlayer({ pt: sp.pt });
+  if (TER.on) terStream(sp.pt.x, sp.pt.z, 99);   // the ground round there, before the first frame
   if (OSMB.on) osmbStream(0, sp.pt.x, sp.pt.z, 420);   // the buildings you can see from there, before the first frame
   // the traffic and the people round the old spot go, and the new spot fills up
   for (const p of PED.list) if (p.active && !p.isHero && !p.remote && Math.hypot(p.x - sp.pt.x, p.z - sp.pt.z) > 180) { hidePed(p); p.active = false; p.rag = null; p.indoor = null; }

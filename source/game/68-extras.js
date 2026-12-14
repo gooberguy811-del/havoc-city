@@ -118,7 +118,7 @@ function updatePug(dt) {
       r.m.position.set(r.x, r.y, r.z); r.m.rotation.x += r.spin * dt; r.m.rotation.y += r.spin * 0.6 * dt; continue;
     }
     r.vy -= 18 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt;
-    const gh = heightAt(r.x, r.z); if (r.y < gh) { r.y = gh; r.vy = Math.abs(r.vy) * 0.55; r.vx *= 0.7; r.vz *= 0.7; if (Math.abs(r.vy) > 2) SFX.squeak(0.18); }
+    const gh = heightAt(r.x, r.z, r.y); if (r.y < gh) { r.y = gh; r.vy = Math.abs(r.vy) * 0.55; r.vx *= 0.7; r.vz *= 0.7; if (Math.abs(r.vy) > 2) SFX.squeak(0.18); }
     r.m.position.set(r.x, r.y, r.z); r.m.rotation.y += r.spin * dt;
     if (r.t > 90) { scene.remove(r.m); PUG.rain.splice(i, 1); }   // they hang around for a while so you can pick them up
   }
@@ -188,7 +188,7 @@ function throwPugCar(mouse) {
 const _pugB = [], _pugV = new THREE.Vector3();
 function pugHit(r) {
   const x = r.x, y = r.y, z = r.z;
-  if (y <= heightAt(x, z) + 0.12) return true;
+  if (y <= heightAt(x, z, y + 0.5) + 0.12) return true;
   if (W.waters && y < 0.2 && waterAt(x, z)) return true;
   W.boxGrid.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, _pugB);
   for (const b of _pugB) if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && y < b.h + 0.2 && (b.y0 == null || y > b.y0 - 0.2)) return true;
@@ -406,7 +406,7 @@ function webUpdate(p, dt) {
       v.x += wx * push * h; v.z += wz * push * h;
       if (W2) {
         if (I.jump) W2.L = Math.max(3, W2.L - 9 * h);   // jump reels you in
-        const gnd = heightAt(p.x, p.z); if (W2.y - W2.L < gnd + 0.7) W2.L = Math.max(2, W2.y - gnd - 0.7);   // clear the ground at the bottom of the swing
+        const gnd = heightAt(p.x, p.z, p.y); if (W2.y - W2.L < gnd + 0.7) W2.L = Math.max(2, W2.y - gnd - 0.7);   // clear the ground at the bottom of the swing
       }
     }
     v.x *= Math.exp(-0.03 * h); v.z *= Math.exp(-0.03 * h);
@@ -425,7 +425,7 @@ function webUpdate(p, dt) {
       const l = p.x - (b.x0 - 0.3), r = (b.x1 + 0.3) - p.x, t = p.z - (b.z0 - 0.3), bt = (b.z1 + 0.3) - p.z, m = Math.min(l, r, t, bt);
       if (m === l) { p.x = b.x0 - 0.3; v.x = Math.min(0, v.x); } else if (m === r) { p.x = b.x1 + 0.3; v.x = Math.max(0, v.x); } else if (m === t) { p.z = b.z0 - 0.3; v.z = Math.min(0, v.z); } else { p.z = b.z1 + 0.3; v.z = Math.max(0, v.z); }
     }
-    const gh = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
+    const gh = Math.max(heightAt(p.x, p.z, p.y), roofAt(p.x, p.z, p.y));
     if (p.y <= gh) {
       p.y = gh;
       if (!HERO.web) { HERO.fly = false; const hs = Math.hypot(v.x, v.z); p.sp = Math.min(6.4, hs); if (hs > 16 || v.y < -22) feed('Nice landing', 'green'); v.y = 0; break; }

@@ -43,7 +43,7 @@ function splatBody(p, gx, gy, gz, v) {
   const P = R.pos, Q = R.prev, sc = p.scale, a = Math.random() * TAU, dx = Math.sin(a), dz = Math.cos(a), ex = Math.cos(a), ez = -Math.sin(a);
   for (let i = 0; i < 15; i++) {
     const L = SPLAT_LAY[i], j = i * 3, x = gx + (L[0] * ex + L[1] * dx) * sc, z = gz + (L[0] * ez + L[1] * dz) * sc;
-    P[j] = Q[j] = x; P[j + 1] = Q[j + 1] = Math.max(gy, heightAt(x, z)) + PT_RAD[i] * sc; P[j + 2] = Q[j + 2] = z;
+    P[j] = Q[j] = x; P[j + 1] = Q[j + 1] = Math.max(gy, heightAt(x, z, gy + 0.3)) + PT_RAD[i] * sc; P[j + 2] = Q[j + 2] = z;
   }
   G.shake = Math.max(G.shake, p.isHero ? 1.1 : clamp(0.6 - Math.hypot(gx - camera.position.x, gz - camera.position.z) / 80, 0, 0.5));
   const at = SFX.att(gx, gz);
@@ -79,7 +79,7 @@ function splatBody(p, gx, gy, gz, v) {
     const b = Math.random() * TAU, sp = rand(2, 9) * k, c = Math.random();
     FX.debris.emit(gx + rand(-0.3, 0.3), gy + 0.2, gz + rand(-0.3, 0.3), Math.cos(b) * sp, rand(2, 7) * k, Math.sin(b) * sp, rand(2.5, 4), rand(0.06, 0.16), c < 0.55 ? SPLAT_COL.meat : c < 0.85 ? SPLAT_COL.gut : SPLAT_COL.bone, 1, 18, 0.3, 0, 3);
   }
-  const ys = (x, z) => Math.max(heightAt(x, z), roofAt(x, z, gy + 0.3));
+  const ys = (x, z) => Math.max(heightAt(x, z, gy + 0.3), roofAt(x, z, gy + 0.3));
   DECALS.splat(gx, gz, 1.6, 0, high ? 5.4 : 4.2, gy, 2.4);   // the splat itself, spreading out in a second or two
   DECALS.splat(gx + rand(-0.4, 0.4), gz + rand(-0.4, 0.4), 2.2, 0, high ? 7 : 5.5, gy, 0.3);   // and the pool that keeps on spreading
   for (let n = 0; n < (high ? 18 : 10); n++) {

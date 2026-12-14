@@ -16,19 +16,42 @@ const AIR_TERMS = [
 ];
 const TERM_LIVERY = [['#1f4f8a', '#f5b700'], ['#c8352b', '#1b2a3a'], ['#1e8a4c', '#f4f4f2'], ['#6b2fa0', '#f5b700'], ['#f07a1a', '#1b2a3a'], ['#0f7f8a', '#e9ecef']];
 const ATRM = { list: [], look: new Map(), t: 0, mats: null };
-// the real building under each terminal: the biggest one at that spot
+// the real building under each terminal: the biggest one at that spot (Wd: the map being built, or the one in play)
+function termsPick(Wd, T) {
+  const B = Wd.osm.B;
+  let [x, z] = T.at; if (T.poi) { const p = Wd.osm.poi.find(q => q.n === T.poi); if (p) { x = p.x; z = p.z; } }
+  let best = -1, bs = -1e9;
+  for (let i = 0; i < B.n; i++) {
+    const x0 = B.bx[i * 4], z0 = B.bx[i * 4 + 1], x1 = B.bx[i * 4 + 2], z1 = B.bx[i * 4 + 3], a = (x1 - x0) * (z1 - z0); if (a < 4000) continue;
+    const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1), d = Math.hypot(dx, dz); if (d > 80) continue;
+    const sc = a / 1000 - d * 4; if (sc > bs) { bs = sc; best = i; }
+  }
+  return best;
+}
+// on the hills (while the map is built): each terminal and its apron levelled at the height of the road to its kerb, so
+// the building, its jet bridges and the airliners at the gates all stand on one floor. The apron side gets room for the
+// planes; the kerb side only a little, so the road there keeps its own lie.
+function termsPads(Wd) {
+  if (!Wd.osm || !Wd.osm.B) return;
+  const B = Wd.osm.B;
+  for (const T of AIR_TERMS) {
+    const id = termsPick(Wd, T); if (id < 0) continue;
+    const x0 = B.bx[id * 4], z0 = B.bx[id * 4 + 1], x1 = B.bx[id * 4 + 2], z1 = B.bx[id * 4 + 3], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const rd = osmSnap(Wd, cx, cz, 0); let y = terH(cx, cz), rx = 0, rz = 0;
+    if (rd) { y = terAt(rd.x, rd.z); rx = rd.x - cx; rz = rd.z - cz; }
+    // a terminal on the airfield's edge (T3 here) shares the airfield's floor: its apron is the airfield
+    const af = Wd.osmHide.find(h => h.air), AS = AIRPORT_SITES.perth;
+    if (af && AS && Math.max(af.x0 - x1, x0 - af.x1, af.z0 - z1, z0 - af.z1) < 150) y = AS.y;
+    const kx = Math.abs(rx) > Math.abs(rz), m = (side, sgn) => (side ? (kx ? Math.sign(rx) === sgn : Math.sign(rz) === sgn) : false) ? 30 : 140;
+    terPad(x0 - m(kx, -1), z0 - m(!kx, -1), x1 + m(kx, 1), z1 + m(!kx, 1), y, 70, { avoid: Wd.osmHide.find(h => h.air) });
+  }
+}
 function termsFind() {
   ATRM.look.clear(); ATRM.found = []; W.termHide = new Set();
   if (!W.osm || !W.osm.B) return;
   const B = W.osm.B;
   for (const T of AIR_TERMS) {
-    let [x, z] = T.at; if (T.poi) { const p = W.osm.poi.find(q => q.n === T.poi); if (p) { x = p.x; z = p.z; } }
-    let best = -1, bs = -1e9;
-    for (let i = 0; i < B.n; i++) {
-      const x0 = B.bx[i * 4], z0 = B.bx[i * 4 + 1], x1 = B.bx[i * 4 + 2], z1 = B.bx[i * 4 + 3], a = (x1 - x0) * (z1 - z0); if (a < 4000) continue;
-      const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1), d = Math.hypot(dx, dz); if (d > 80) continue;
-      const sc = a / 1000 - d * 4; if (sc > bs) { bs = sc; best = i; }
-    }
+    const best = termsPick(W, T);
     if (best < 0 || ATRM.look.has(best)) continue;
     ATRM.look.set(best, { k: T.k, wall: 'glass', col: '#cfdde6', wallH: T.h, roofCol: '#e4e7ea', T });
     ATRM.found.push({ id: best, T });
@@ -64,7 +87,7 @@ function termWall(n, cx, cz, dx, dz) {
   }
   return best;
 }
-function termBox(x0, z0, x1, z1, h, list) { const b = { x0, z0, x1, z1, h, kind: 'b' }; W.boxes.push(b); W.boxGrid.insert(b, x0, z0, x1, z1); list.push(b); }
+function termBox(x0, z0, x1, z1, h, list, y0) { const b = { x0, z0, x1, z1, h, kind: 'b' }; if (y0) b.y0 = y0; W.boxes.push(b); W.boxGrid.insert(b, x0, z0, x1, z1); list.push(b); }
 function termsInit() {
   for (const R of ATRM.list) { W.group.remove(R.grp); W.group.remove(R.air); }
   ATRM.list = [];
@@ -74,7 +97,7 @@ function termsInit() {
   let liv = 0;
   for (const { id, T } of ATRM.found) {
     const n = osmbRing(D, id); if (n < 3) continue;
-    const S = osmbShape(D, id, n), O = S.obb, top = S.wallH;
+    const S = osmbShape(D, id, n), O = S.obb, top = S.wallH, base = S.base || 0;
     // the kerb faces the nearest road; the apron is round the other side
     const rd = osmSnap(W, O.cx, O.cz, 0); let rx = rd ? rd.x - O.cx : 1, rz = rd ? rd.z - O.cz : 0; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
     const faces = [[O.ax, O.az, O.W], [-O.ax, -O.az, O.W], [-O.az, O.ax, O.L], [O.az, -O.ax, O.L]];
@@ -120,11 +143,12 @@ function termsInit() {
         // the airliner, nose to the bridge
         const px = wx + ax * 3.6 + nx * (bl + 21), pz = wz + az * 3.6 + nz * (bl + 21), [c1, c2] = TERM_LIVERY[liv++ % TERM_LIVERY.length];
         const m = buildAirliner(c1, c2, true); m.position.set(px, heightAt(px, pz), pz); m.rotation.y = Math.atan2(-nx, -nz); airG.add(m);
-        const pb = []; for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, 5.6, pb); }
+        const pb = []; for (let d = -17; d <= 17; d += 8.5) { const bx = px - nx * d, bz = pz - nz * d; termBox(bx - 2.4, bz - 2.4, bx + 2.4, bz + 2.4, m.position.y + 5.6, pb, m.position.y - 1); }
         R.boxes.push(...pb); gateRegister(W, m, px, m.position.y, pz, m.rotation.y, c1, c2, pb);
       }
     }
     if (geo.length) { const mm = new THREE.Mesh(mergeGeos(geo), ATRM.mats.vc); mm.castShadow = true; mm.receiveShadow = true; grp.add(mm); }
+    grp.position.y = base; R.y = base;   // on the hills the terminal stands on its pad (35r-relief.js)
     W.group.add(grp); W.group.add(airG); ATRM.list.push(R);
   }
 }

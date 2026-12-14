@@ -4,8 +4,9 @@
 const PERTH_HOUSE = ['#b9664c', '#c97b58', '#e8dcc4', '#d9c9a3', '#f0ede6', '#a85a42', '#cfc2a8', '#ddd3bf'];
 const PERTH_ROOF = ['#8e3b2a', '#a44a32', '#5c6066', '#7b3527', '#6b6e72', '#963f2c'];
 const WATER_SURF = 0, WATER_BED = -1.6, SWIM_Y = -1.25;
-function waterAt(x, z) {
+function waterAt(x, z, y) {
   if (!W || !W.waters) return false;
+  if (W.ter) return maskWater(W.wmask, x, z) && terH(x, z) < -0.05 && !(onDeck(W, x, z) && (y === undefined || y > WATER_SURF + 1.2));   // under a bridge is still the river
   if (W.wmask) return maskWater(W.wmask, x, z) && !onDeck(W, x, z);
   for (const r of W.waters) {
     if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) continue;

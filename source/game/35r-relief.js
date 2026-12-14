@@ -1,0 +1,572 @@
+// =====================================================================
+//  PERTH'S RELIEF: the real lie of the land, exaggerated so the city feels as hilly as it is, every road on its own
+//  smooth profile, bridges over what they cross and tunnels under it. The heights come with the map (PERTH_OSM v2,
+//  made by source/tools/map): the ground on a 10 m grid, and the heights along every road. Heights from Terrain Tiles,
+//  out of Geoscience Australia's 5 m LiDAR DEM, (c) Commonwealth of Australia (Geoscience Australia), CC BY 4.0.
+//  - terH(x, z) is the ground; terAt(x, z, y) is what you'd stand on there: a road, a bridge deck if you're up at
+//    it, a tunnel floor if you're down in it. heightAt (30-world.js) asks it on Perth.
+//  - The ground is drawn in 640 m squares near the camera (every 10 m close by, coarser further off), coloured by
+//    what's on it (parks, sand, car parks, dirt) from an 8 m picture of the map's ground, and bare earth where steep.
+// =====================================================================
+const TER = { on: false, CH: 64, chunks: new Map(), mat: null, hit: -1, cutX: 1e9, ents: [], G: null, bulbs: new Map(), tubes: [], mouths: [], decks: [], piers: [] };
+const TER_FOOT = 8.4, TER_DECK = 0.9, TER_KC = 32, TER_KR = 8;
+// tunnels: ceiling height over the road, roof thickness, walkway beyond the road's edge; bridges: deck thickness,
+// parapet height, the deck's edge beyond the road's
+const TER_ROOF = 6, TER_SLAB = 0.6, TER_TW = 1.2, TER_DK = 1.2, TER_PAR = 0.95, TER_DW = 0.8;
+
+// the map's heights are in: the ground grid and what's needed to look things up quickly
+function terSetup(W, D) {
+  TER.on = false; TER.chunks.clear(); TER.bulbs.clear(); TER.ents = []; TER.G = null; TER.cutX = 1e9;
+  if (!D.H) return;
+  const T = PERTH_OSM.ter;
+  Object.assign(TER, { on: true, s: T.s, x0: T.x0, z0: T.z0, nx: T.nx, nz: T.nz, w: T.nx + 1, H: D.H, exag: T.exag, D, E: W.edges, N: W.nodes });
+  W.ter = TER;
+}
+// the ground, on the grid's own triangles (the same split the drawing uses)
+function terH(x, z) {
+  const T = TER; let u = (x - T.x0) / T.s, v = (z - T.z0) / T.s;
+  if (!(u > 0)) u = 0; else if (u > T.nx - 1e-4) u = T.nx - 1e-4;
+  if (!(v > 0)) v = 0; else if (v > T.nz - 1e-4) v = T.nz - 1e-4;
+  const i = u | 0, j = v | 0, tx = u - i, tz = v - j, w = T.w, H = T.H, k = j * w + i;
+  return (tx > tz ? H[k] + (H[k + 1] - H[k]) * tx + (H[k + w + 1] - H[k + 1]) * tz : H[k] + (H[k + w] - H[k]) * tz + (H[k + w + 1] - H[k + w]) * tx) * 0.1;
+}
+// how high road i is, s metres along it from its first node
+function terEdgeY(i, s) {
+  const D = TER.D, e = TER.E[i], o = D.eo[i], n = D.eo[i + 1] - o + 1, f = (s <= 0 ? 0 : s >= e.len ? 1 : s / e.len) * n;
+  let j = f | 0; if (j >= n) j = n - 1;
+  const a = j === 0 ? D.ny[e.a] : D.ey[o + j - 1], b = j === n - 1 ? D.ny[e.b] : D.ey[o + j];
+  return a + (b - a) * (f - j);
+}
+// the height of road i at the point on it nearest (x, z)
+function terEdgeAt(i, x, z) {
+  const e = TER.E[i], A = TER.N[e.a], B = TER.N[e.b];
+  return terEdgeY(i, ((x - A.x) * (B.x - A.x) + (z - A.z) * (B.z - A.z)) / (e.len || 1));
+}
+// the road pieces near each 32 m square: every road, and the turning circles at dead ends.
+// kind 0: on the ground, always what you stand on near it; 1: a bridge or a road over the water, only if you're up
+// at its deck; 2: a tunnel, only if you're down in it.
+function terRoads(W) {
+  if (!TER.on) return;
+  const D = TER.D, N = W.nodes, E = W.edges, hw = W.hw, ents = TER.ents = [];
+  terTunnels(W);
+  for (let i = 0; i < D.ne; i++) {
+    const e = E[i], A = N[e.a], B = N[e.b]; if (e.len < 0.05) continue;
+    const kind = e.tk = D.tun[i] && !e.openCut ? 2 : e.br || e.wet ? 1 : 0;
+    ents.push({ e: i, ax: A.x, az: A.z, ux: (B.x - A.x) / e.len, uz: (B.z - A.z) / e.len, len: e.len, kind, lim: kind ? hw + TER_DECK : TER_FOOT, y: 0 });
+  }
+  // dead ends: a turning circle, as big as the buildings round it allow (not where the map just cuts a road off)
+  const Bd = W.bounds;
+  for (const nd of N) {
+    if (nd.hill || nd.edges.length !== 1 || nd.id >= D.nn) continue;
+    const e = E[nd.edges[0]]; if (e.tk || e.cls > 3 || e.len < 12 || e.noBulb) continue;
+    if (nd.x < Bd.x0 + 40 || nd.x > PERTH_OSM.bounds[1] - 40 || nd.z < Bd.z0 + 40 || nd.z > Bd.z1 - 40 || maskWater(W.wmask, nd.x, nd.z)) continue;
+    const O = N[e.a === nd.id ? e.b : e.a], ux = (nd.x - O.x) / e.len, uz = (nd.z - O.z) / e.len;
+    let R = hw + 3;
+    for (; R > hw + 0.6; R -= 0.8) {
+      let clear = true;
+      for (let k = 0; k < 14 && clear; k++) { const a = k / 14 * TAU, cx = nd.x + ux * (R - hw) * 0.6, cz = nd.z + uz * (R - hw) * 0.6, x = cx + Math.cos(a) * (R + 1.2), z = cz + Math.sin(a) * (R + 1.2); if (osmInBuilding(W, x, z, 0.3)) clear = false; }
+      if (clear) break;
+    }
+    const cx = nd.x + ux * (R - hw) * 0.6, cz = nd.z + uz * (R - hw) * 0.6;
+    TER.bulbs.set(nd.id, { x: cx, z: cz, r: R, y: D.ny[nd.id], e: e.id });
+    ents.push({ e: -1, ax: cx, az: cz, ux: 1, uz: 0, len: 0, kind: 0, lim: R + 2.4, y: D.ny[nd.id] });
+  }
+  // a packed grid of them
+  const c = TER_KC, x0 = TER.x0, z0 = TER.z0, gx = Math.ceil(TER.nx * TER.s / c) + 1, gz = Math.ceil(TER.nz * TER.s / c) + 1, cnt = new Int32Array(gx * gz + 1);
+  const span = (r, f) => { const m = r.lim + 1, ax = r.ax, az = r.az, bx = r.ax + r.ux * r.len, bz = r.az + r.uz * r.len;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / c)), i1 = Math.min(gx - 1, Math.floor((Math.max(ax, bx) + m - x0) / c));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / c)), j1 = Math.min(gz - 1, Math.floor((Math.max(az, bz) + m - z0) / c));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      // only the squares the piece actually comes near
+      const qx = x0 + (i + 0.5) * c, qz = z0 + (j + 0.5) * c, px = qx - ax, pz = qz - az, t = clamp(px * r.ux + pz * r.uz, 0, r.len);
+      if (Math.hypot(px - r.ux * t, pz - r.uz * t) > m + c * 0.71) continue;
+      f(j * gx + i);
+    } };
+  ents.forEach(r => span(r, k => cnt[k + 1]++));
+  for (let k = 0; k < gx * gz; k++) cnt[k + 1] += cnt[k];
+  const fill = cnt.slice(0, gx * gz), list = new Int32Array(cnt[gx * gz]);
+  ents.forEach((r, q) => span(r, k => { list[fill[k]++] = q; }));
+  TER.G = { c, x0, z0, gx, gz, start: cnt, list };
+  terBridges(W);
+  terStructBoxes(W);
+}
+
+// lower the ground along a stretch of road to just under it, flat to `flat` metres out and then up a 1:1 bank
+function terCut(i, s0, s1, flat) {
+  const T = TER, e = T.E[i], A = T.N[e.a], B = T.N[e.b], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, H = T.H, S = T.s, reach = flat + 40;
+  const xa = A.x + ux * s0, za = A.z + uz * s0, xb = A.x + ux * s1, zb = A.z + uz * s1, L = s1 - s0;
+  const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - reach - T.x0) / S)), i1 = Math.min(T.nx, Math.ceil((Math.max(xa, xb) + reach - T.x0) / S));
+  const j0 = Math.max(0, Math.floor((Math.min(za, zb) - reach - T.z0) / S)), j1 = Math.min(T.nz, Math.ceil((Math.max(za, zb) + reach - T.z0) / S));
+  for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) {
+    const x = T.x0 + k * S, z = T.z0 + j * S, t = clamp((x - xa) * ux + (z - za) * uz, 0, L), d = Math.hypot(x - xa - ux * t, z - za - uz * t);
+    if (d > reach) continue;
+    const want = Math.round((terEdgeY(i, s0 + t) - 0.25 + Math.max(0, d - flat)) * 10), o = j * T.w + k;
+    if (want < H[o]) H[o] = want;
+  }
+}
+// the tunnels: each run of tunnel road, the cutting down to each of its mouths, and the mouths themselves.
+// A "tunnel" with no real ground over it (a culvert under a road, say) is just drawn as a road in a cutting.
+function terTunnels(W) {
+  const T = TER, D = T.D, N = W.nodes, E = W.edges, hw = W.hw;
+  T.tubes = []; T.mouths = [];
+  const ids = []; for (let i = 0; i < D.ne; i++) if (D.tun[i] && E[i].len > 0.05) ids.push(i);
+  if (!ids.length) return;
+  const roofTop = TER_ROOF + TER_SLAB, at = (i, s) => { const e = E[i], A = N[e.a], B = N[e.b], f = clamp(s / e.len, 0, 1); return [A.x + (B.x - A.x) * f, A.z + (B.z - A.z) * f]; };
+  const cover = (i, s) => { const [x, z] = at(i, s); return terH(x, z) - terEdgeY(i, s) - roofTop; };
+  // runs of tunnel joined end to end
+  const par = new Map(), find = a => { while (par.get(a) !== a) a = par.get(a); return a; };
+  for (const i of ids) for (const n of [E[i].a, E[i].b]) if (!par.has(n)) par.set(n, n);
+  for (const i of ids) { const a = find(E[i].a), b = find(E[i].b); if (a !== b) par.set(a, b); }
+  const runs = new Map(); for (const i of ids) { const r = find(E[i].a); if (!runs.has(r)) runs.set(r, []); runs.get(r).push(i); }
+  const cuts = [];
+  for (const run of runs.values()) {
+    const inRun = new Set(run);
+    let deep = -1e9; for (const i of run) for (let s = 0; s <= E[i].len; s += 4) deep = Math.max(deep, cover(i, s));
+    if (deep < 2) { for (const i of run) { E[i].openCut = 1; cuts.push([i, 0, E[i].len]); } continue; }
+    // from each mouth of the run, in along the tunnel until there's ground over the roof
+    const open = new Map();   // edge -> [open from a up to s, open from b back to s]
+    const walk = (nd, from, gone) => {
+      for (const i of N[nd].edges) {
+        if (!inRun.has(i) || i === from) continue;
+        const e = E[i], fwd = e.a === nd;
+        let s = 0; for (; s <= e.len; s += 2) if (cover(i, fwd ? s : e.len - s) >= 0.5) break;
+        const o = open.get(i) || [0, 0]; open.set(i, o);
+        if (s <= e.len) { if (fwd) o[0] = Math.max(o[0], s); else o[1] = Math.max(o[1], s); continue; }
+        if (fwd) o[0] = e.len; else o[1] = e.len;
+        if (gone + e.len < 300) walk(fwd ? e.b : e.a, i, gone + e.len);
+      }
+    };
+    for (const n of new Set(run.flatMap(i => [E[i].a, E[i].b]))) {
+      const nd = N[n]; if (nd.edges.length > 1 && nd.edges.every(i => inRun.has(i))) continue;
+      walk(n, -1, 0);
+    }
+    for (const i of run) {
+      const e = E[i], o = open.get(i) || [0, 0], s0 = o[0], s1 = e.len - o[1];
+      if (s0 > 0) cuts.push([i, 0, Math.min(e.len, s0)]);
+      if (o[1] > 0) cuts.push([i, Math.max(0, s1), e.len]);
+      if (s1 - s0 < 1) { e.openCut = 1; continue; }
+      T.tubes.push({ e: i, s0, s1 });
+      // a mouth wherever the covered stretch starts or ends short of a node that carries on underground
+      for (const [s, dir] of [[s0, 1], [s1, -1]]) {
+        const nd = N[dir > 0 ? e.a : e.b];
+        if ((dir > 0 ? s0 : o[1]) <= 0 && nd.edges.every(j => inRun.has(j)) && nd.edges.length > 1) continue;
+        const [x, z] = at(i, s), A = N[e.a], B = N[e.b], ux = (B.x - A.x) / e.len * dir, uz = (B.z - A.z) / e.len * dir;
+        T.mouths.push({ e: i, s, x, z, ux, uz, y: terEdgeY(i, s) });
+      }
+    }
+  }
+  // two pieces of road meeting right at a portal give it two mouths a step apart: one headwall is enough
+  T.mouths = T.mouths.filter((m, k) => !T.mouths.some((q, j) => j < k && Math.hypot(q.x - m.x, q.z - m.z) < 6 && q.ux * m.ux + q.uz * m.uz > 0.8 && Math.abs(q.y - m.y) < 1.5));
+  // the headwalls stand on the ground as it was, so find how high it is behind each before the cuttings go in
+  for (const m of T.mouths) {
+    const K = 17, half = TER_FOOT + 7.5 + 10; m.half = half; m.top = [];
+    for (let k = 0; k <= K; k++) { const o = -half + 2 * half * k / K, x = m.x - m.uz * o + m.ux * 3, z = m.z + m.ux * o + m.uz * 3; m.top.push(Math.max(m.y + roofTop + 0.4, terH(x, z) + 0.4)); }
+  }
+  for (const [i, s0, s1] of cuts) if (s1 - s0 > 0.1) terCut(i, s0, s1, TER_FOOT + 7.5);
+}
+
+// the bridges: which edges of each deck get a parapet, where the piers go
+function terBridges(W) {
+  const T = TER, E = W.edges, N = W.nodes, hw = W.hw; T.decks = []; T.piers = [];
+  // another road's surface at (x, z), near height y? (then it's a junction or a twin deck there, not an edge)
+  const other = (x, z, y, self, pad) => {
+    const G = T.G, i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c); if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) return false;
+    const k = j * G.gx + i;
+    for (let q = G.start[k]; q < G.start[k + 1]; q++) {
+      const r = T.ents[G.list[q]]; if (r.e === self || r.e < 0 || r.kind === 2) continue;
+      const px = x - r.ax, pz = z - r.az, t = clamp(px * r.ux + pz * r.uz, 0, r.len);
+      if (Math.hypot(px - r.ux * t, pz - r.uz * t) < hw + pad && Math.abs(terEdgeY(r.e, t) - y) < 3) return true;
+    }
+    return false;
+  };
+  // a road or deck below (x, z), more than 3 m under y: no pier there
+  const below = (x, z, y) => {
+    const G = T.G, i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c); if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) return false;
+    const k = j * G.gx + i;
+    for (let q = G.start[k]; q < G.start[k + 1]; q++) {
+      const r = T.ents[G.list[q]], px = x - r.ax, pz = z - r.az, t = r.len ? clamp(px * r.ux + pz * r.uz, 0, r.len) : 0;
+      if (Math.hypot(px - r.ux * t, pz - r.uz * t) > (r.kind === 0 ? r.lim : hw + 1.5)) continue;
+      if ((r.e < 0 ? r.y : terEdgeY(r.e, t)) < y - 3) return true;
+    }
+    return false;
+  };
+  for (const r of T.ents) {
+    if (r.kind !== 1) continue;
+    const e = E[r.e], n = Math.max(1, Math.ceil(r.len / 4)), pts = [], ox = -r.uz, oz = r.ux, pe = hw + TER_DW - 0.15;
+    for (let k = 0; k <= n; k++) {
+      const s = r.len * k / n, x = r.ax + r.ux * s, z = r.az + r.uz * s, y = terEdgeY(r.e, s), p = { s, x, z, y, side: [0, 0] };
+      for (const sd of [0, 1]) {
+        const sg = sd ? -1 : 1, px = x + ox * pe * sg, pz = z + oz * pe * sg;
+        // a parapet where the drop beside the deck is worth guarding and no other road joins there
+        p.side[sd] = y - Math.max(terH(px + ox * sg * 2, pz + oz * sg * 2), -2.5) > 1.1 && !other(px, pz, y, r.e, 0.4) ? 1 : 0;
+      }
+      pts.push(p);
+    }
+    T.decks.push({ e: r.e, ux: r.ux, uz: r.uz, ox, oz, pts });
+    // piers about every 28 m where the deck is up off the ground, never on a road or deck below
+    const np = Math.floor(r.len / 28);
+    for (let k = 1; k <= np; k++) {
+      const s = r.len * k / (np + 1), x = r.ax + r.ux * s, z = r.az + r.uz * s, y = terEdgeY(r.e, s), hl = hw * 0.72;
+      let g = 1e9, bad = false;
+      for (let q = -2; q <= 2; q++) { const qx = x + ox * hl * q / 2, qz = z + oz * hl * q / 2; g = Math.min(g, terH(qx, qz)); if (below(qx, qz, y)) bad = true; }
+      if (bad || y - TER_DK - g < 1.5) continue;
+      T.piers.push({ x, z, ux: r.ux, uz: r.uz, ox, oz, hl, y0: g - 1, y1: y - TER_DK });
+    }
+  }
+}
+// what you bump into: parapets, piers, tunnel walls and headwalls
+function terStructBoxes(W) {
+  const T = TER, hw = W.hw, bx = (x, z, h, y0, y1, kind) => { const b = W.addBox(x - h, z - h, x + h, z + h, y1, kind); b.y0 = y0; return b; };
+  for (const d of T.decks) {
+    for (let k = 0; k + 1 < d.pts.length; k++) {
+      const p = d.pts[k], q = d.pts[k + 1];
+      for (const sd of [0, 1]) {
+        if (!p.side[sd] || !q.side[sd]) continue;
+        const sg = sd ? -1 : 1, o = (hw + TER_DW - 0.2) * sg;
+        for (let f = 0; f < 1; f += 0.5) { const x = p.x + (q.x - p.x) * f + d.ox * o, z = p.z + (q.z - p.z) * f + d.oz * o, y = p.y + (q.y - p.y) * f; bx(x, z, 0.35, y - 0.6, y + TER_PAR, 'rail'); }
+      }
+    }
+  }
+  for (const p of T.piers) for (let q = -p.hl; q <= p.hl + 0.01; q += 1.3) bx(p.x + p.ox * q, p.z + p.oz * q, 0.65, p.y0, p.y1, 'pier');
+  const tw = hw + TER_TW + 0.4;
+  for (const t of T.tubes) {
+    const e = T.E[t.e], A = T.N[e.a], B = T.N[e.b], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len;
+    for (let s = t.s0; s <= t.s1; s += 1.5) {
+      const y = terEdgeY(t.e, s);
+      for (const sg of [1, -1]) {
+        const x = A.x + ux * s - uz * tw * sg, z = A.z + uz * s + ux * tw * sg;
+        if (!terInTube(x, z, y, t.e, hw)) bx(x, z, 0.4, y - 1, y + TER_ROOF + 0.5, 'wall');
+      }
+    }
+  }
+  for (const m of T.mouths) {
+    const open = hw + TER_TW;
+    for (let o = -m.half; o <= m.half; o += 1.2) {
+      const x = m.x - m.uz * o - m.ux * 0.6, z = m.z + m.ux * o - m.uz * 0.6, k = Math.round((o + m.half) / (2 * m.half) * (m.top.length - 1)), top = m.top[clamp(k, 0, m.top.length - 1)];
+      if (Math.abs(o) < open) bx(x, z, 0.6, m.y + TER_ROOF, top, 'wall'); else bx(x, z, 0.6, m.y - 1, top, 'wall');
+    }
+  }
+}
+// is (x, z) inside the roadway of some other stretch of tunnel at about height y? (twin bores side by side open into one)
+function terInTube(x, z, y, self, hw) {
+  for (const t of TER.tubes) {
+    if (t.e === self) continue;
+    const e = TER.E[t.e], A = TER.N[e.a], B = TER.N[e.b], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = (x - A.x) * ux + (z - A.z) * uz;
+    if (s < t.s0 - 1 || s > t.s1 + 1) continue;
+    if (Math.hypot(x - A.x - ux * s, z - A.z - uz * s) < hw + TER_TW && Math.abs(terEdgeY(t.e, s) - y) < 4) return true;
+  }
+  return false;
+}
+// what you'd stand on at (x, z), coming from height y (leave y out for the ground itself: no decks, no tunnels).
+// TER.hit says what it was: -1 the ground, 0 a road on the ground, 1 a deck, 2 a tunnel.
+function terAt(x, z, y) {
+  const g = terH(x, z), G = TER.G; TER.hit = -1;
+  if (!G) return g;
+  const i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c);
+  if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) return g;
+  const k = j * G.gx + i, L = G.list, ents = TER.ents, up = y !== undefined;
+  // a deck or a tunnel only counts past its ends (round a bend, say) where no other road does: where a bridge meets the
+  // road it carries on as, that road takes over at once, without a step
+  let gr = -1e9, dk = -1e9, tn = -1e9, dkE = -1e9, tnE = -1e9;
+  for (let q = G.start[k], q1 = G.start[k + 1]; q < q1; q++) {
+    const r = ents[L[q]], px = x - r.ax, pz = z - r.az, t = r.len ? (px * r.ux + pz * r.uz) : 0, tc = t < 0 ? 0 : t > r.len ? r.len : t, dx = px - r.ux * tc, dz = pz - r.uz * tc;
+    if (dx * dx + dz * dz > r.lim * r.lim) continue;
+    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terEdgeY(r.e, tc); if (ys > gr) gr = ys; continue; }
+    if (!up) continue;
+    const ys = terEdgeY(r.e, tc), past = t < -0.3 || t > r.len + 0.3;
+    if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (ys > dk) dk = ys; } }
+    else if (y < ys + 4 && y > ys - 2.5) { if (past) { if (ys > tnE) tnE = ys; } else if (ys > tn) tn = ys; }
+  }
+  if (dk > -1e9) { TER.hit = 1; return dk; }
+  if (tn > -1e9) { TER.hit = 2; return tn; }
+  if (gr > -1e9 && gr > g - 1) { TER.hit = 0; return gr; }
+  if (dkE > -1e9) { TER.hit = 1; return dkE; }
+  if (tnE > -1e9) { TER.hit = 2; return tnE; }
+  return g;
+}
+
+// heightAt on Perth: the hills past the east edge, a deck or a tunnel if you're on one, the river bed, the sites
+function terGround(x, z, y) {
+  if (W.hills && x > HILL.X0) return hillsAt(x, z);
+  let h = terAt(x, z, y); if (TER.hit >= 1) return h;
+  if (W.waters && waterAt(x, z, y)) return WATER_BED;
+  const bg = W.blockGrid, a = bg.m.get(bg.k(Math.floor(x / bg.c), Math.floor(z / bg.c)));
+  if (a) for (const b of a) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) { if (b.h > h) h = b.h; break; }
+  for (const r of W.ramps) {
+    if (x < r.bx0 || x > r.bx1 || z < r.bz0 || z > r.bz1) continue;
+    const along = (x - r.sx) * r.dx + (z - r.sz) * r.dz, across = (x - r.x) * (-r.dz) + (z - r.z) * r.dx;
+    if (along >= 0 && along <= r.len && Math.abs(across) <= r.w / 2) h = Math.max(h, r.base + r.h * along / r.len);
+  }
+  return h;
+}
+
+// ---------- the ground's colours: what the map says is on it, every 8 m ----------
+// 0 plain ground, 1 grass (parks, bush, golf, sports, wetland), 2 dirt (tracks, yards), 3 sand, 4 paving (car parks);
+// where two overlap the later in that list wins, as the old flat pieces were layered
+const TER_KIND = { 1: 1, 2: 1, 3: 3, 4: 1, 5: 1, 6: 4, 8: 1, 9: 2, 10: 2 };
+function terKindTex(W) {
+  const [X0, X1, Z0, Z1] = PERTH_OSM.bounds, r = TER_KR, w = Math.ceil((X1 - X0) / r) + 2, h = Math.ceil((Z1 - Z0) / r) + 2, a = new Uint8Array(w * h), ox = X0 - r, oz = Z0 - r;
+  const xs = [];
+  for (const g of W.osm.G) {
+    const c = TER_KIND[g.k]; if (!c) continue;
+    const P = g.pts, n = P.length / 2, j0 = Math.max(0, Math.floor((g.z0 - oz) / r)), j1 = Math.min(h - 1, Math.ceil((g.z1 - oz) / r));
+    for (let j = j0; j <= j1; j++) {
+      const z = oz + (j + 0.5) * r; xs.length = 0;
+      for (let p = 0, q = n - 1; p < n; q = p++) { const za = P[p * 2 + 1], zb = P[q * 2 + 1]; if ((za > z) !== (zb > z)) xs.push(P[p * 2] + (z - za) / (zb - za) * (P[q * 2] - P[p * 2])); }
+      xs.sort((u, v) => u - v);
+      for (let m = 0; m + 1 < xs.length; m += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[m] - ox) / r - 0.5)), i1 = Math.min(w - 1, Math.floor((xs[m + 1] - ox) / r - 0.5)), o = j * w;
+        for (let i = i0; i <= i1; i++) if (a[o + i] < c) a[o + i] = c;
+      }
+    }
+  }
+  const t = new THREE.DataTexture(a, w, h, THREE.LuminanceFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return { t, ox, oz, w, h };
+}
+const TER_FRAG = `{
+  vec2 kp = (vTerW.xz - uKindO) / ${TER_KR.toFixed(1)} - 0.5, ki = floor(kp), kf = kp - ki;
+  vec4 kc = floor(vec4(texture2D(uKind, (ki + vec2(0.5, 0.5)) * uKindS).r, texture2D(uKind, (ki + vec2(1.5, 0.5)) * uKindS).r,
+                       texture2D(uKind, (ki + vec2(0.5, 1.5)) * uKindS).r, texture2D(uKind, (ki + vec2(1.5, 1.5)) * uKindS).r) * 255.0 + 0.5);
+  vec4 kw = vec4((1.0 - kf.x) * (1.0 - kf.y), kf.x * (1.0 - kf.y), (1.0 - kf.x) * kf.y, kf.x * kf.y);
+  vec4 wc = vec4(dot(kw, vec4(equal(kc, vec4(1.0)))), dot(kw, vec4(equal(kc, vec4(2.0)))), dot(kw, vec4(equal(kc, vec4(3.0)))), dot(kw, vec4(equal(kc, vec4(4.0)))));
+  wc = smoothstep(0.22, 0.78, wc);
+  float wb = max(0.0, 1.0 - wc.x - wc.y - wc.z - wc.w), ws = wb + wc.x + wc.y + wc.z + wc.w; wc /= ws; wb /= ws;
+  vec2 q = vTerW.xz;
+  vec3 col = wb * mapTexelToLinear(texture2D(map, q / 8.0)).rgb * uBaseC;
+  if (wc.x > 0.002) col += wc.x * mapTexelToLinear(texture2D(map, q / 6.0)).rgb;
+  if (wc.y > 0.002) col += wc.y * mapTexelToLinear(texture2D(uDirt, q / 6.0)).rgb;
+  if (wc.z > 0.002) col += wc.z * mapTexelToLinear(texture2D(uSand, q / 6.0)).rgb * uSandC;
+  if (wc.w > 0.002) col += wc.w * mapTexelToLinear(texture2D(uLot, q / 8.0)).rgb;
+  float sl = smoothstep(0.95, 0.72, vTerN) * (1.0 - wc.w);
+  if (sl > 0.0) col = mix(col, mapTexelToLinear(texture2D(uDirt, q / 7.0)).rgb * uEarthC, sl * 0.8);
+  diffuseColor.rgb *= col;
+}
+`;
+function terMat(W) {
+  if (TER.mat) { TER.mat.dispose(); if (TER.kind) TER.kind.t.dispose(); }
+  const K = TER.kind = terKindTex(W);
+  const m = new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const U = { uKind: { value: K.t }, uKindO: { value: new THREE.Vector2(K.ox, K.oz) }, uKindS: { value: new THREE.Vector2(1 / K.w, 1 / K.h) },
+    uSand: { value: TEX.sand }, uLot: { value: TEX.lot }, uDirt: { value: TEX.dirt },
+    uBaseC: { value: C('#c8c48e') }, uSandC: { value: C('#c7ad86') }, uEarthC: { value: C('#d8b49a') } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTerW; varying float vTerN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTerW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerN = normal.y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTerW; varying float vTerN; uniform sampler2D uKind, uSand, uLot, uDirt; uniform vec2 uKindO, uKindS; uniform vec3 uBaseC, uSandC, uEarthC;')
+      .replace('#include <map_fragment>', TER_FRAG);
+    potPatch(sh, m);
+  };
+  m.customProgramCacheKey = () => 'terrain' + potKey();
+  return TER.mat = m;
+}
+
+// ---------- the ground drawn: 640 m squares, every 10 m close by, 20 m or 40 m further off ----------
+function terChunk(ci, cj, st) {
+  const T = TER, CH = T.CH, n = CH / st, C1 = n + 1, i0 = ci * CH, j0 = cj * CH, w = T.w, H = T.H, S = T.s;
+  if (i0 >= T.nx || j0 >= T.nz || T.x0 + i0 * S >= T.cutX) return null;
+  const gi = i => Math.min(i0 + i * st, T.nx), gj = j => Math.min(j0 + j * st, T.nz), hv = (i, j) => H[clamp(j, 0, T.nz) * w + clamp(i, 0, T.nx)] * 0.1;
+  const nv = C1 * C1 + 4 * C1, pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
+  const put = (v, x, y, z, a, b) => { pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; const dx = (hv(a + 1, b) - hv(a - 1, b)) / (2 * S), dz = (hv(a, b + 1) - hv(a, b - 1)) / (2 * S), L = Math.hypot(dx, 1, dz); nor[v * 3] = -dx / L; nor[v * 3 + 1] = 1 / L; nor[v * 3 + 2] = -dz / L; };
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const a = gi(i), b = gj(j); put(j * C1 + i, T.x0 + a * S, hv(a, b), T.z0 + b * S, a, b); }
+  // skirts down the four sides, so a coarser square next door leaves no crack
+  const drop = 2 + 2 * st, edges = [[k => k, () => 0], [k => k, () => n], [() => 0, k => k], [() => n, k => k]], idx = [];
+  edges.forEach(([fi, fj], s) => { for (let k = 0; k <= n; k++) { const i = fi(k), j = fj(k), a = gi(i), b = gj(j), v = C1 * C1 + s * C1 + k; put(v, T.x0 + a * S, hv(a, b) - drop, T.z0 + b * S, a, b); } });
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (T.x0 + gi(i) * S >= T.cutX) continue;
+    if (st === 1 && T.holes && T.holes.has((j0 + j) * w + i0 + i)) continue;
+    const p = j * C1 + i, q = p + 1, r = p + C1, s = r + 1; idx.push(p, s, q, p, r, s);
+  }
+  edges.forEach(([fi, fj], s) => { for (let k = 0; k < n; k++) { const a = fj(k) * C1 + fi(k), b = fj(k + 1) * C1 + fi(k + 1), c = C1 * C1 + s * C1 + k, d = c + 1; idx.push(a, c, b, b, c, d, a, b, c, b, d, c); } });
+  if (!idx.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, TER.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
+}
+function terDrop(k) { const c = TER.chunks.get(k); if (!c) return; if (c.m) { W.group.remove(c.m); c.m.geometry.dispose(); } TER.chunks.delete(k); }
+// the squares round the camera, each at the detail its distance wants; at most `budget` (re)built a frame
+function terStream(px, pz, budget) {
+  if (!TER.on || !TER.mat) return;
+  const T = TER, CS = T.CH * T.s, R = Math.min(2100, camera.far + 500), keep = R + 300, NCX = Math.ceil(T.nx / T.CH), NCZ = Math.ceil(T.nz / T.CH);
+  const lod = d => d < 750 ? 1 : d < 1400 ? 2 : 4;
+  for (const [k, c] of T.chunks) { const d = Math.hypot(c.cx - px, c.cz - pz); if (d > keep) terDrop(k); }
+  const i0 = Math.max(0, Math.floor((px - R - T.x0) / CS)), i1 = Math.min(NCX - 1, Math.floor((px + R - T.x0) / CS)), j0 = Math.max(0, Math.floor((pz - R - T.z0) / CS)), j1 = Math.min(NCZ - 1, Math.floor((pz + R - T.z0) / CS));
+  const want = [];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cx = T.x0 + (i + 0.5) * CS, cz = T.z0 + (j + 0.5) * CS, dx = Math.max(0, Math.abs(px - cx) - CS / 2), dz = Math.max(0, Math.abs(pz - cz) - CS / 2), d = Math.hypot(dx, dz);
+    if (d > R) continue;
+    const k = j * 1000 + i, c = T.chunks.get(k), st = lod(d);
+    if (c && (c.st === st || (c.st < st && d < (st === 2 ? 830 : 1500)))) continue;   // a little slack before going coarser again
+    want.push([d, i, j, k, cx, cz, st]);
+  }
+  want.sort((a, b) => a[0] - b[0]);
+  let made = 0;
+  for (const [, i, j, k, cx, cz, st] of want) {
+    if (made++ >= (budget || 2)) break;
+    terDrop(k); const m = terChunk(i, j, st); if (m) W.group.add(m); T.chunks.set(k, { m, cx, cz, st });
+  }
+}
+// a fresh world: Perth's ground, or nothing
+function terInit() {
+  for (const k of [...TER.chunks.keys()]) TER.chunks.delete(k);
+  if (!W || !W.ter) { TER.on = false; return; }
+  TER.on = true; terMat(W);
+  terStream(camera.position.x, camera.position.z, 99);
+}
+
+// ---------- bridges and tunnels, drawn ----------
+function terDeckMats() {
+  return {
+    deck: new THREE.MeshStandardMaterial({ map: TEX.side, color: C('#c4bfb4'), roughness: 0.88 }),
+    tube: new THREE.MeshStandardMaterial({ map: TEX.side, color: C('#a8a39a'), roughness: 0.9 }),
+    lamp: new THREE.MeshBasicMaterial({ color: C('#fff0c4') })
+  };
+}
+function terStructMeshes(W, A) {
+  const T = TER, hw = W.hw, t3 = A.t3;
+  // a quad facing the way `f` points (corners [x, y, z, u, v], in order round it)
+  const Q = (B, a, b, c, d, f) => {
+    const nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (nx * f[0] + ny * f[1] + nz * f[2] < 0) { t3(B, a, d, c, true); t3(B, a, c, b, true); } else { t3(B, a, b, c, true); t3(B, a, c, d, true); }
+  };
+  const UP = [0, 1, 0], DN = [0, -1, 0], W2 = hw + TER_DW, roofTop = TER_ROOF + TER_SLAB;
+  // ---- bridge decks: the slab, its edges, the parapets ----
+  for (const d of T.decks) {
+    const P = (p, o, y, v) => [p.x + d.ox * o, y, p.z + d.oz * o, p.s / 4, v];
+    for (let k = 0; k + 1 < d.pts.length; k++) {
+      const p = d.pts[k], q = d.pts[k + 1], B = A.get('deck', p.x, p.z), yb = y => y - TER_DK;
+      Q(B, P(p, -W2, yb(p.y), -W2 / 4), P(p, W2, yb(p.y), W2 / 4), P(q, W2, yb(q.y), W2 / 4), P(q, -W2, yb(q.y), -W2 / 4), DN);
+      for (const sd of [0, 1]) {
+        const sg = sd ? -1 : 1, on = p.side[sd] && q.side[sd], out = [d.ox * sg, 0, d.oz * sg], inn = [-d.ox * sg, 0, -d.oz * sg];
+        const top = on ? TER_PAR : 0.02;
+        Q(B, P(p, W2 * sg, yb(p.y), 0), P(q, W2 * sg, yb(q.y), 0), P(q, W2 * sg, q.y + top, (TER_DK + top) / 4), P(p, W2 * sg, p.y + top, (TER_DK + top) / 4), out);
+        if (on) {
+          const ip = W2 - 0.3;
+          Q(B, P(p, hw * sg, p.y + 0.15, 0.3), P(q, hw * sg, q.y + 0.15, 0.3), P(q, ip * sg, q.y + 0.15, 0.5), P(p, ip * sg, p.y + 0.15, 0.5), UP);
+          Q(B, P(p, hw * sg, p.y - 0.05, 0.25), P(q, hw * sg, q.y - 0.05, 0.25), P(q, hw * sg, q.y + 0.15, 0.3), P(p, hw * sg, p.y + 0.15, 0.3), inn);
+          Q(B, P(p, ip * sg, p.y + 0.15, 0), P(q, ip * sg, q.y + 0.15, 0), P(q, ip * sg, q.y + TER_PAR, 0.2), P(p, ip * sg, p.y + TER_PAR, 0.2), inn);
+          Q(B, P(p, ip * sg, p.y + TER_PAR, 0.2), P(q, ip * sg, q.y + TER_PAR, 0.2), P(q, W2 * sg, q.y + TER_PAR, 0.28), P(p, W2 * sg, p.y + TER_PAR, 0.28), UP);
+        } else Q(B, P(p, hw * sg, p.y + 0.004, 0.3), P(q, hw * sg, q.y + 0.004, 0.3), P(q, W2 * sg, q.y + 0.004, 0.5), P(p, W2 * sg, p.y + 0.004, 0.5), UP);
+      }
+    }
+  }
+  // ---- piers ----
+  for (const p of T.piers) {
+    const B = A.get('deck', p.x, p.z), t = 0.7, c = [[-p.hl, -t], [p.hl, -t], [p.hl, t], [-p.hl, t]].map(([a, b]) => [p.x + p.ox * a + p.ux * b, p.z + p.oz * a + p.uz * b]);
+    for (let k = 0; k < 4; k++) {
+      const a = c[k], b = c[(k + 1) % 4], mx = (a[0] + b[0]) / 2 - p.x, mz = (a[1] + b[1]) / 2 - p.z, L = Math.hypot(b[0] - a[0], b[1] - a[1]) / 4, H = (p.y1 - p.y0) / 4;
+      Q(B, [a[0], p.y0, a[1], 0, 0], [b[0], p.y0, b[1], L, 0], [b[0], p.y1, b[1], L, H], [a[0], p.y1, a[1], 0, H], [mx, 0, mz]);
+    }
+  }
+  // ---- tunnels: walls, ceiling and lights inside, a plain box outside where the ground doesn't hide it ----
+  const tw = hw + TER_TW;
+  for (const t of T.tubes) {
+    const e = T.E[t.e], A0 = T.N[e.a], B0 = T.N[e.b], ux = (B0.x - A0.x) / e.len, uz = (B0.z - A0.z) / e.len, ox = -uz, oz = ux, n = Math.max(1, Math.ceil((t.s1 - t.s0) / 6));
+    const pt = s => ({ s, x: A0.x + ux * s, z: A0.z + uz * s, y: terEdgeY(t.e, s) }), P = (p, o, y, v) => [p.x + ox * o, y, p.z + oz * o, p.s / 4, v];
+    const twin = (p, o) => terInTube(p.x + ox * o, p.z + oz * o, p.y, t.e, hw);
+    let p = pt(t.s0);
+    for (let k = 1; k <= n; k++) {
+      const q = pt(t.s0 + (t.s1 - t.s0) * k / n), B = A.get('tube', p.x, p.z);
+      Q(B, P(p, -tw, p.y + TER_ROOF, -tw / 4), P(p, tw, p.y + TER_ROOF, tw / 4), P(q, tw, q.y + TER_ROOF, tw / 4), P(q, -tw, q.y + TER_ROOF, -tw / 4), DN);
+      Q(B, P(p, -tw - 0.4, p.y + roofTop, 0), P(p, tw + 0.4, p.y + roofTop, 2), P(q, tw + 0.4, q.y + roofTop, 2), P(q, -tw - 0.4, q.y + roofTop, 0), UP);
+      for (const sg of [1, -1]) {
+        const out = [ox * sg, 0, oz * sg], inn = [-ox * sg, 0, -oz * sg];
+        if (!twin(p, tw * sg) && !twin(q, tw * sg)) {
+          Q(B, P(p, tw * sg, p.y - 0.3, 0), P(q, tw * sg, q.y - 0.3, 0), P(q, tw * sg, q.y + TER_ROOF, 1.6), P(p, tw * sg, p.y + TER_ROOF, 1.6), inn);
+          Q(B, P(p, (tw + 0.4) * sg, p.y - 0.3, 0), P(q, (tw + 0.4) * sg, q.y - 0.3, 0), P(q, (tw + 0.4) * sg, q.y + roofTop, 1.7), P(p, (tw + 0.4) * sg, p.y + roofTop, 1.7), out);
+        }
+        if (!twin(p, (hw + tw) / 2 * sg) && !twin(q, (hw + tw) / 2 * sg)) {
+          Q(B, P(p, hw * sg, p.y + 0.25, 0), P(q, hw * sg, q.y + 0.25, 0), P(q, tw * sg, q.y + 0.25, 0.3), P(p, tw * sg, p.y + 0.25, 0.3), UP);
+          Q(B, P(p, hw * sg, p.y - 0.05, 0), P(q, hw * sg, q.y - 0.05, 0), P(q, hw * sg, q.y + 0.25, 0.07), P(p, hw * sg, p.y + 0.25, 0.07), inn);
+        }
+      }
+      p = q;
+    }
+    for (let s = t.s0 + 5; s < t.s1 - 2; s += 10) {
+      const a = pt(s - 1.5), b = pt(s + 1.5), L = A.get('lamp', a.x, a.z), y = (a.y + b.y) / 2 + TER_ROOF - 0.04;
+      Q(L, P(a, -0.3, y, 0), P(a, 0.3, y, 0), P(b, 0.3, y, 0), P(b, -0.3, y, 0), DN);
+    }
+  }
+  // ---- the headwall over each mouth, up to the ground behind it ----
+  for (const m of T.mouths) {
+    const B = A.get('tube', m.x, m.z), K = m.top.length - 1, open = hw + TER_TW, out = [-m.ux, 0, -m.uz];
+    const topAt = o => { const f = clamp((o + m.half) / (2 * m.half) * K, 0, K), i = Math.min(K - 1, f | 0); return m.top[i] + (m.top[i + 1] - m.top[i]) * (f - i); };
+    const os = []; for (let k = 0; k <= K; k++) os.push(-m.half + 2 * m.half * k / K); os.push(-open, open); os.sort((a, b) => a - b);
+    const P = (o, y, back) => [m.x - m.uz * o + m.ux * back, y, m.z + m.ux * o + m.uz * back, o / 4, y / 4];
+    for (let k = 0; k + 1 < os.length; k++) {
+      const a = os[k], b = os[k + 1]; if (b - a < 0.01) continue;
+      const y0 = Math.abs((a + b) / 2) < open ? m.y + TER_ROOF : m.y - 0.5;
+      Q(B, P(a, y0, 0), P(b, y0, 0), P(b, topAt(b), 0), P(a, topAt(a), 0), out);
+      Q(B, P(a, topAt(a), 0), P(b, topAt(b), 0), P(b, topAt(b), 1.2), P(a, topAt(a), 1.2), UP);
+    }
+    // the opening's sides, so you can't see past the edge of the bore into the earth
+    for (const sg of [1, -1]) Q(B, P(open * sg, m.y - 0.3, 0), P(open * sg, m.y - 0.3, 1.2), P(open * sg, m.y + TER_ROOF, 1.2), P(open * sg, m.y + TER_ROOF, 0), [m.uz * sg, 0, -m.ux * sg]);
+  }
+}
+// the height of road e at (x, z), when it has its own (otherwise undefined: just use the ground)
+function laneY(e, x, z) { const id = typeof e === 'number' ? e : e ? e.id : -1; return W && W.ter && id >= 0 && id < TER.D.ne ? terEdgeAt(id, x, z) : undefined; }
+
+// ---------- level ground for the game's own sites (shops, servos, the stadium, the airport) ----------
+// The ground inside the rectangle (and one grid square round it, so no slope pokes up through the paving) goes to
+// just under y; past that it eases back to the real lie of the land over `bank` metres, except right by a road,
+// which keeps its own. Returns the lowest the ground was under it (for the side of the pad).
+// levels a rect at height y (and blends out over `bank` metres); the ground by the roads then meets them again, unless
+// opt.keepRoads (the airfield: the roads there keep their own ground and the field goes round them). opt.avoid: a rect
+// another pad has levelled, left as it is
+function terPad(x0, z0, x1, z1, y, bank, opt) {
+  if (!TER.on) return y;
+  const keepRoads = opt && opt.keepRoads, av = opt && opt.avoid, inAv = (x, z) => av && x > av.x0 - 12 && x < av.x1 + 12 && z > av.z0 - 12 && z < av.z1 + 12;
+  const T = TER, S = T.s, H = T.H, m = S + 0.5, R = m + bank, want = Math.round((y - 0.1) * 10);
+  const i0 = Math.max(0, Math.floor((x0 - R - T.x0) / S)), i1 = Math.min(T.nx, Math.ceil((x1 + R - T.x0) / S));
+  const j0 = Math.max(0, Math.floor((z0 - R - T.z0) / S)), j1 = Math.min(T.nz, Math.ceil((z1 + R - T.z0) / S));
+  let lo = 1e9;
+  for (let x = x0; x <= x1 + 0.01; x += Math.max(2, (x1 - x0) / 12)) for (let z = z0; z <= z1 + 0.01; z += Math.max(2, (z1 - z0) / 12)) lo = Math.min(lo, terH(x, z));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = T.x0 + i * S, z = T.z0 + j * S, dx = Math.max(0, x0 - x, x - x1), dz = Math.max(0, z0 - z, z - z1), d = Math.hypot(dx, dz), o = j * T.w + i;
+    if (inAv(x, z)) continue;
+    if (d <= m) { H[o] = want; continue; }
+    if (d >= R) continue;
+    if (keepRoads) { terAt(x, z); if (T.hit === 0) continue; }   // a road's own ground stays put
+    const f = (d - m) / bank, k = 1 - f * f * (3 - 2 * f);
+    H[o] = Math.round(H[o] + (want - H[o]) * k);
+  }
+  if (!keepRoads) terMeet(x0 - R, z0 - R, x1 + R, z1 + R, inAv);
+  return lo;
+}
+// the ground in a box cut and filled to meet the roads on the ground again: just under the road out to the back of the
+// footpath, then a 1:1 bank (as the map builder leaves it), so a road through a pad isn't left on a wall or in a trench
+function terMeet(x0, z0, x1, z1, skip) {
+  const T = TER, G = T.G, S = T.s, H = T.H, far = 30; if (!G) return;
+  const seen = new Set(), rs = [], L = G.list;
+  const gi0 = Math.max(0, Math.floor((x0 - far - G.x0) / G.c)), gi1 = Math.min(G.gx - 1, Math.floor((x1 + far - G.x0) / G.c));
+  const gj0 = Math.max(0, Math.floor((z0 - far - G.z0) / G.c)), gj1 = Math.min(G.gz - 1, Math.floor((z1 + far - G.z0) / G.c));
+  for (let j = gj0; j <= gj1; j++) for (let i = gi0; i <= gi1; i++) { const k = j * G.gx + i; for (let q = G.start[k]; q < G.start[k + 1]; q++) { const r = T.ents[L[q]]; if (r.kind === 0 && !seen.has(L[q])) { seen.add(L[q]); rs.push(r); } } }
+  if (!rs.length) return;
+  const i0 = Math.max(0, Math.floor((x0 - T.x0) / S)), i1 = Math.min(T.nx, Math.ceil((x1 - T.x0) / S));
+  const j0 = Math.max(0, Math.floor((z0 - T.z0) / S)), j1 = Math.min(T.nz, Math.ceil((z1 - T.z0) / S));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = T.x0 + i * S, z = T.z0 + j * S; let bf = far, by = 0;
+    if (skip && skip(x, z)) continue;
+    for (const r of rs) {
+      const px = x - r.ax, pz = z - r.az, t = r.len ? clamp(px * r.ux + pz * r.uz, 0, r.len) : 0, f = Math.max(0, Math.hypot(px - r.ux * t, pz - r.uz * t) - r.lim);
+      if (f < bf) { bf = f; by = r.e < 0 ? r.y : terEdgeY(r.e, t); }
+    }
+    if (bf >= far) continue;
+    const o = j * T.w + i, lo = Math.round((by - 0.25 - bf) * 10), hi = Math.round((by - 0.25 + bf) * 10);
+    if (H[o] < lo) H[o] = lo; else if (H[o] > hi) H[o] = hi;
+  }
+}
+// a site made at gen time on the flat (the airport): lift what it added to the world's lists by dy
+function terLiftSince(W, snap, dy) {
+  if (!dy) return;
+  const L = (k, f) => { const a = W[k]; if (a) for (let i = snap[k] || 0; i < a.length; i++) f(a[i]); };
+  L('details', d => { d[4] += dy; }); L('marks', m => { m[4] += dy; }); L('bldgs', b => { b.y = (b.y || 0) + dy; }); L('roofs', r => { r.y += dy; });
+  L('neons', n => { n.y += dy; }); L('bills', b => { b.y += dy; }); L('flats', f => { f.y = (f.y || 0) + dy; });
+  L('boxes', b => { b.h += dy; if (b.y0 != null) b.y0 += dy; });
+  // meshes made later, in the world's post step: build them a little higher up
+  const P = W.post || [];
+  for (let i = snap.post || 0; i < P.length; i++) { const fn = P[i]; P[i] = root => { const g = new THREE.Group(); g.position.y = dy; g.updateMatrixWorld(); root.add(g); fn(g); }; }
+}
+function terSnap(W) { const s = {}; for (const k of ['details', 'marks', 'bldgs', 'roofs', 'neons', 'bills', 'flats', 'boxes', 'post']) s[k] = W[k] ? W[k].length : 0; return s; }

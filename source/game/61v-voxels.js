@@ -244,7 +244,7 @@ function voxColumn(s, ix, iz) {
     if (!voxSolid(V, V.id(ix, iy, iz), iy)) { iy++; continue; }
     let e = iy; while (e < V.ny && voxSolid(V, V.id(ix, e, iz), e)) e++;
     const b = { x0: s.x0 + ix * V.sx, z0: s.z0 + iz * V.sz, x1: s.x0 + (ix + 1) * V.sx, z1: s.z0 + (iz + 1) * V.sz, h: s.y0 + e * V.sy };
-    if (iy > 0) b.y0 = s.y0 + iy * V.sy;
+    if (iy > 0) b.y0 = s.y0 + iy * V.sy; else if (W.ter) b.y0 = s.y0 - 3.6;   // on the hills: a tunnel can run under it
     boxes.push(voxAddBox(s, b)); iy = e;
   }
   V.cols.set(key, boxes);
@@ -551,7 +551,7 @@ function voxGroupHit(g) {
     if (c < 8) _vgC.set(c & 1 ? g.mx[0] : g.mn[0], c & 2 ? g.mx[1] : g.mn[1], c & 4 ? g.mx[2] : g.mn[2]); else _vgC.set((g.mn[0] + g.mx[0]) / 2, g.mn[1], (g.mn[2] + g.mx[2]) / 2);
     _vgC.applyQuaternion(g.q).add(g.pos);
     lx = Math.min(lx, _vgC.x); hx = Math.max(hx, _vgC.x); lz = Math.min(lz, _vgC.z); hz = Math.max(hz, _vgC.z); ly = Math.min(ly, _vgC.y);
-    if (_vgC.y < heightAt(_vgC.x, _vgC.z) + 0.05) return { ground: true, x: _vgC.x, y: _vgC.y, z: _vgC.z };
+    if (_vgC.y < heightAt(_vgC.x, _vgC.z, _vgC.y) + 0.05) return { ground: true, x: _vgC.x, y: _vgC.y, z: _vgC.z };
     W.boxGrid.query(_vgC.x - 0.1, _vgC.z - 0.1, _vgC.x + 0.1, _vgC.z + 0.1, _vgB);
     for (const b of _vgB) {
       if (b.gone || _vgC.x < b.x0 || _vgC.x > b.x1 || _vgC.z < b.z0 || _vgC.z > b.z1 || _vgC.y > b.h || (b.y0 != null && _vgC.y < b.y0)) continue;

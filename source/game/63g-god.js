@@ -145,7 +145,7 @@ function godPeople(n, kind) {
 // ---------- people on rooftops ----------
 // the height of the roof you're standing on (on foot, well up off the ground)
 function godRoofHere() {
-  const p = HERO.p; if (!G.onFoot || !p || p.rag || p.y < heightAt(p.x, p.z) + 2 || !roofHere(p.x, p.z, p.y)) return null;
+  const p = HERO.p; if (!G.onFoot || !p || p.rag || p.y < heightAt(p.x, p.z, p.y) + 2 || !roofHere(p.x, p.z, p.y)) return null;
   return p.y;
 }
 // the building you're looking at: the first one the middle of the screen runs into (close enough for people to stay about)
@@ -154,7 +154,7 @@ function godRoofLook() {
   const o = camera.position, d = camera.getWorldDirection(_grv);
   for (let t = 1.5; t < 175; t += 0.5) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-    if (y < heightAt(x, z) - 0.1) return null;   // the ground came first
+    if (y < heightAt(x, z, y) - 0.1) return null;   // the ground came first
     W.boxGrid.query(x - 0.1, z - 0.1, x + 0.1, z + 0.1, _grq);
     for (const b of _grq) if (!b.gone && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y <= b.h + 0.3 && (b.y0 == null || y >= b.y0 - 0.3) && b.h > heightAt(x, z) + 2.5) {
       const top = roofAt(x, z, 1e6);   // the top of the building there

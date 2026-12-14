@@ -355,11 +355,11 @@ class Particles {
       const t = this.life[i] / this.ml[i];
       this.a[i] = this.a0[i] * (k === 4 ? Math.min(1, t * 3) * Math.min(1, (1 - t) * 6) : Math.min(1, t * 2.2));
       if (k === 1 || k === 2 || k === 3) {
-        const gh = W ? heightAt(this.p[j], this.p[j + 2]) + 0.02 : 0;
+        const gh = W ? heightAt(this.p[j], this.p[j + 2], this.p[j + 1]) + 0.02 : 0;
         if (this.p[j + 1] < gh) {
           if (k === 1) { // blood: stick
             this.p[j + 1] = gh; this.v[j] = this.v[j + 1] = this.v[j + 2] = 0; this.g[i] = 0;
-            if (Math.random() < 0.06 && settings.gore === 'high') DECALS.splat(this.p[j], this.p[j + 2], rand(0.15, 0.35), 0);
+            if (Math.random() < 0.06 && settings.gore === 'high') DECALS.splat(this.p[j], this.p[j + 2], rand(0.15, 0.35), 0, 0, heightAt(this.p[j], this.p[j + 2], this.p[j + 1] + 0.3));
             this.k[i] = 0; this.life[i] = Math.min(this.life[i], 0.5);
           } else if (k === 2) { this.kill(i); continue; }
           else { this.p[j + 1] = gh; this.v[j + 1] *= -0.35; this.v[j] *= 0.6; this.v[j + 2] *= 0.6; }

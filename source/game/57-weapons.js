@@ -145,7 +145,7 @@ function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
   const ex = ox + dx * range, ez = oz + dz * range;
   W.boxGrid.query(Math.min(ox, ex) - 1, Math.min(oz, ez) - 1, Math.max(ox, ex) + 1, Math.max(oz, ez) + 1, _rb);
   for (const b of _rb) { const t = rayAABB(ox, oy, oz, dx, dy, dz, b.x0, b.y0 != null ? b.y0 : -2, b.z0, b.x1, b.h, b.z1); if (t >= 0 && t < best) { best = t; type = 'world'; obj = b; } }
-  if (dy < -1e-4) { let t = (heightAt(ox, oz) - oy) / dy; if (t > 0) { const g = heightAt(ox + dx * t, oz + dz * t); t = (g - oy) / dy; if (t > 0 && t < best) { best = t; type = 'ground'; obj = null; } } }
+  if (dy < -1e-4) { let t = (heightAt(ox, oz, oy) - oy) / dy; if (t > 0) { const g = heightAt(ox + dx * t, oz + dz * t, oy); t = (g - oy) / dy; if (t > 0 && t < best) { best = t; type = 'ground'; obj = null; } } }
   for (const v of VEH.list) {
     if (v === ignoreV) continue;
     const R = v.reach, wx = v.x - ox, wz = v.z - oz, along = wx * dx + wz * dz; if (along < -R || along > best + R) continue;   // a bus is long: don't skip it because its middle is off to the side
@@ -211,7 +211,7 @@ function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer, part, hx, hz, dist)
     bloodSpray(bx + dx * 0.2, by + dy * 0.2, bz + dz * 0.2, dx, dy, dz, big ? 46 : head ? 22 : pellet ? 4 : 12, big ? 10 : 5.5);
     const nG = big ? 5 + (Math.random() * 5 | 0) : pellet ? (close && Math.random() < 0.45 ? 1 + (Math.random() < 0.4 ? 1 : 0) : 0) : (Math.random() < (head ? 0.8 : 0.35) ? 1 + (head ? 2 : 0) : 0);
     gibs(bx + dx * 0.2, by, bz + dz * 0.2, dx, dy, dz, high ? nG : nG >> 1, big ? 8 : 4.5);
-    if (Math.random() < (high ? 0.45 : 0.2)) DECALS.splat(bx + dx * rand(0.8, 2.2), bz + dz * rand(0.8, 2.2), rand(0.3, big ? 1.1 : 0.6), 0, 0, q.rag ? Math.max(heightAt(bx, bz), roofAt(bx, bz, P[25] + 0.3)) : q.y);
+    if (Math.random() < (high ? 0.45 : 0.2)) DECALS.splat(bx + dx * rand(0.8, 2.2), bz + dz * rand(0.8, 2.2), rand(0.3, big ? 1.1 : 0.6), 0, 0, q.rag ? Math.max(heightAt(bx, bz, P[25] + 0.3), roofAt(bx, bz, P[25] + 0.3)) : q.y);
     // the .50 takes an arm or a leg off, and so does a shotgun up close now and then
     const limb = hit && PSK_PART_LIMB[hit.k];
     if (high && limb && !q.rag.det[limb] && (big || (pellet && close && Math.random() < 0.08))) { detach(q, limb); gibs(bx, by, bz, dx, dy, dz, 5, 6); bloodSpray(bx, by, bz, dx, 0.3, dz, 20, 4); }
@@ -372,7 +372,7 @@ function updateRockets(dt) {
       FX.smoke.emit(nx, ny, nz, rand(-0.3, 0.3), rand(0.2, 0.6), rand(-0.3, 0.3), rand(0.8, 1.4), rand(0.35, 0.6), COL.smoke, 0.5, -0.3, 0.6, 1.1, 4);
       FX.fire.emit(nx, ny, nz, -r.vx * 0.05, -r.vy * 0.05, -r.vz * 0.05, 0.08, 0.35, COL.fireHot, 1, 0, 1, -1, 0);
     }
-    if (boom) { scene.remove(r.m); ARMS.rockets.splice(i, 1); if (W.waters && waterAt(nx, nz) && ny < 0.4) splash(nx, nz, 12); else explode(nx, Math.max(ny, heightAt(nx, nz) + 0.3), nz, r.nade ? 1.1 : 1.35, r.src); }
+    if (boom) { scene.remove(r.m); ARMS.rockets.splice(i, 1); if (W.waters && waterAt(nx, nz) && ny < 0.4) splash(nx, nz, 12); else explode(nx, Math.max(ny, heightAt(nx, nz, ny + 0.5) + 0.3), nz, r.nade ? 1.1 : 1.35, r.src); }
   }
 }
 
@@ -387,7 +387,7 @@ function copShoot(ox, oy, oz, pedShooter) {
   tracer(ox, oy, oz, ex, ey, ez, COP_TRACE);
   G.flashes.push({ x: ox, y: oy, z: oz, t: 0.05, s: 2.2 });
   SFX.gun('pistol', clamp(1 - Math.hypot(ox - camera.position.x, oz - camera.position.z) / 110, 0.08, 0.85));
-  if (!hit) { sparks(ex, Math.max(ey, heightAt(ex, ez) + 0.05), ez, 1); return; }
+  if (!hit) { sparks(ex, Math.max(ey, heightAt(ex, ez, ey + 0.5) + 0.05), ez, 1); return; }
   if (G.onFoot) { heroDamage(rand(5, 9), 'gun'); if (settings.gore !== 'off') bloodBurst(tx, ty, tz, 0, 0, 3, 0.5); }
   else if (G.plane) { damagePlane(G.plane, rand(1.5, 3), null); sparks(tx, ty, tz, 2); }
   else if (G.player) { const v = G.player; damageVehicle(v, rand(1.5, 3), null); sparks(tx, ty, tz, 2); if (!v.glassBroken && Math.random() < 0.05) breakGlass(v); }

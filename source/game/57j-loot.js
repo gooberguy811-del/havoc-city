@@ -306,7 +306,7 @@ function updateGas(dt) {
       if (Math.random() < 0.8) FX.debris.emit(sx, sy, sz, rand(-0.3, 0.3), -1, rand(-0.3, 0.3), 0.4, rand(0.03, 0.05), GAS_COL, 0.9, 14, 0.2, 0, 3);
       const moved = Math.hypot(sx - GAS.lastX, sz - GAS.lastZ);
       if (moved > gap || (GT - GAS.lastT > 0.4 && moved > 0.25)) {
-        const ground = Math.max(heightAt(sx, sz), Math.min(gy, roofAt(sx, sz, gy + 0.3)));
+        const ground = Math.max(heightAt(sx, sz, gy + 0.3), Math.min(gy, roofAt(sx, sz, gy + 0.3)));
         gasAdd(sx, Math.max(ground, gy > ground + 0.5 ? ground : gy), sz, rand(0.55, 0.75)); GAS.lastX = sx; GAS.lastZ = sz; GAS.lastT = GT;
         if (--GAS.left <= 0) { GAS.left = 60; if (!godOn()) invTake('gascan', 1); feed(invCount('gascan') ? 'Can empty. Opened the next one' : 'Out of gasoline', invCount('gascan') ? null : 'red'); INV.dirty = true; }
         INV.uiDirty = true; HUD.wt = null;
@@ -317,7 +317,7 @@ function updateGas(dt) {
   let started = 0;
   for (let i = GAS.list.length - 1; i >= 0; i--) {
     const p = GAS.list[i];
-    if (p.burn) { if (GT >= p.end) { gasDrop(p, i); if (Math.abs(p.y - heightAt(p.x, p.z)) < 0.3) DECALS.splat(p.x, p.z, p.r * 2.4, 1); } continue; }
+    if (p.burn) { if (GT >= p.end) { gasDrop(p, i); { const gy = heightAt(p.x, p.z, p.y); if (Math.abs(p.y - gy) < 0.3) DECALS.splat(p.x, p.z, p.r * 2.4, 1, 0, gy); } } continue; }
     if (p.ign && GT >= p.ign) {
       p.burn = 1; p.end = GT + rand(6, 9); started++; GAS.dirty = true;
       BOOM.fires.push({ x: p.x, z: p.z, r: p.r * 1.25, t: 0, life: p.end - GT, y: p.y, gas: true });
@@ -424,7 +424,7 @@ function throwDynamite(mouse) {
 }
 function dynHit(d, px, py, pz) {
   const x = d.x, y = d.y, z = d.z;
-  const gh = heightAt(x, z);
+  const gh = heightAt(x, z, y);
   if (y < gh + 0.06) { d.y = gh + 0.06; if (d.vy < -1.5) SFX.thud && SFX.thud(Math.abs(d.vy) * 2, x, z); d.vy = Math.abs(d.vy) * 0.28; d.vx *= 0.55; d.vz *= 0.55; if (d.vy < 0.8) d.vy = 0; d.ground = true; }
   W.boxGrid.query(x - 0.2, z - 0.2, x + 0.2, z + 0.2, _lb);
   for (const b of _lb) {
@@ -456,7 +456,7 @@ function updateDynamite(dt) {
     if (d.ground && Math.abs(d.spin) < 1) { d.m.rotation.x = Math.PI / 2; d.m.rotation.z = 0; }
     // the fuse fizzing
     if (Math.random() < 0.9) FX.fire.emit(d.x + rand(-0.05, 0.05), d.y + 0.25, d.z + rand(-0.05, 0.05), rand(-1.5, 1.5), rand(0.5, 2.5), rand(-1.5, 1.5), rand(0.15, 0.3), rand(0.05, 0.1), COL.spark, 1, 6, 1, 0, 3);
-    if (d.fuse <= 0) { scene.remove(d.m); TNT.list.splice(i, 1); dynBlast(d.x, Math.max(d.y, heightAt(d.x, d.z)), d.z); }
+    if (d.fuse <= 0) { scene.remove(d.m); TNT.list.splice(i, 1); dynBlast(d.x, Math.max(d.y, heightAt(d.x, d.z, d.y + 0.5)), d.z); }
   }
 }
 // three times a rocket: a big crater in whatever it was against, and it brings weaker buildings down

@@ -230,7 +230,7 @@ function acFireAt(x, y, z) {
   if (gun.once) { if (AC.nuked) return false; AC.nuked = true; const F = PF(); if (F && Math.hypot(F.x - x, F.z - z) < 140) feed('DANGER CLOSE', 'red'); }
   if (!gun.auto) AC.firing = false;
   AC.rel[AC.w] = gun.rate;
-  const sx = x + rand(-1, 1) * gun.spread, sz = z + rand(-1, 1) * gun.spread, sy = gun.spread ? Math.max(y, heightAt(sx, sz)) : y;
+  const sx = x + rand(-1, 1) * gun.spread, sz = z + rand(-1, 1) * gun.spread, sy = gun.spread ? Math.max(y, heightAt(sx, sz, y + 0.5)) : y;
   const ox = AC.x + Math.cos(AC.ang) * -2.4, oy = AC.y - 1, oz = AC.z + Math.sin(AC.ang) * -2.4, T = Math.hypot(sx - ox, sy - oy, sz - oz) / gun.speed;
   let m = _acS.pop(); if (!m) { m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xfff3d0, fog: false })); m.frustumCulled = false; }
   m.scale.set(gun.tr, gun.tr, gun.len); m.position.set(ox, oy, oz); m.lookAt(sx, sy, sz); scene.add(m);
@@ -263,7 +263,7 @@ function acImpact(gun, x, y, z) {
 }
 // napalm: a carpet of fire that burns for a while; people in it don't get out, cars in it cook
 function acNapalm(x, y, z) {
-  const roof = y > heightAt(x, z) + 1.5 ? y : null;
+  const roof = y > heightAt(x, z, y) + 1.5 ? y : null;
   for (let k = 0; k < 12; k++) { const a = rand(0, TAU), d = k ? rand(2, roof != null ? 7 : 15) : 0, fx = x + Math.cos(a) * d, fz = z + Math.sin(a) * d; addFire(fx, fz, rand(2.2, 3.6), rand(14, 22), roof != null ? roof : undefined); }
   AC.burns.push({ x, y, z, r: roof != null ? 9 : 16, until: GT + 18 });
   SFX.play('whoosh', 1, 0.6);

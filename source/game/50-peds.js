@@ -229,7 +229,7 @@ function pedMove(p, desH, sp, dt, run) {
   p.running = !!run;
   p.phase += p.sp * dt * TAU / (run ? 2.4 : 1.4);
   const hit = pedPushOut(p);
-  const g0 = heightAt(p.x, p.z); let gy = g0;
+  const g0 = heightAt(p.x, p.z, p.y); let gy = g0;
   if (p.y > g0 + 0.5 && !p.indoor) {   // up on a roof: stand on it, and off the edge is a long way down
     gy = Math.max(g0, roofAt(p.x, p.z, p.y));
     if (p.y > gy + 1.5) { pedFallOff(p); return hit; }
@@ -501,7 +501,7 @@ function ragTick(p, R) {
     }
     ragJoints(p, R);
     if (it % 2 === 1) for (let i = 0; i < n; i++) {
-      const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2]) + r;
+      const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2], P[k + 1]) + r;
       if (P[k + 1] < gh) { if (i < 2 || i === 8) landY = gh - r; P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
       for (const b of _pb) {
         const y = P[k + 1]; if (y > b.h + r || (b.y0 != null && y < b.y0 - r)) continue;
@@ -581,7 +581,7 @@ function hitPed(p, v, pvx, pvz, ps) {
   if (byPlayer) { G.shake = Math.max(G.shake, Math.min(0.25, ps * 0.012)); if (ps > 4) feed(fatal ? pick(['Pedestrian down', 'That one is not getting up', 'Hit and run']) : 'Pedestrian clipped', fatal ? 'red' : ''); }
   if (settings.gore !== 'off' && fatal) {
     const P = p.rag.pos; bloodBurst(P[24], P[25] + 0.3, P[26], pvx, pvz, 14 + ps * 1.5, 1 + ps * 0.03);
-    DECALS.splat(p.x + pvx * 0.08, p.z + pvz * 0.08, rand(0.6, 1.1), 0);
+    DECALS.splat(p.x + pvx * 0.08, p.z + pvz * 0.08, rand(0.6, 1.1), 0, 0, heightAt(p.x + pvx * 0.08, p.z + pvz * 0.08, p.y + 0.5));
     if (settings.gore === 'high' && ps > 15) {
       const opts = ['armL', 'armR', 'legL', 'legR']; const n = ps > 24 ? 2 + (Math.random() < 0.5 ? 1 : 0) : 1;
       for (let k = 0; k < n; k++) detach(p, opts.splice((Math.random() * opts.length) | 0, 1)[0]);
@@ -669,7 +669,7 @@ function pedBleed(p, dt) {
     p.dripT = rand(0.12, 0.35) / Math.min(3, Math.max(0.4, p.bleed));
     FX.blood.emit(x + rand(-0.15, 0.15), y, z + rand(-0.15, 0.15), rand(-0.2, 0.2), -0.3, rand(-0.2, 0.2), 0.8, rand(0.03, 0.06), COL.blood, 1, 16, 0.3, 0, 1);
     const moved = Math.hypot(x - (p.dripX ?? 1e9), z - (p.dripZ ?? 1e9));
-    if (moved > 1.1 || (moved > 0.2 && GT - (p.dripD || -9) > 2.5)) { p.dripX = x; p.dripZ = z; p.dripD = GT; const ry = p.roofY != null ? p.roofY : R ? Math.max(heightAt(x, z), roofAt(x, z, y)) : p.y; DECALS.splat(x + rand(-0.2, 0.2), z + rand(-0.2, 0.2), rand(0.14, 0.32) * Math.min(2, 0.6 + p.bleed * 0.25), 0, 0, ry); }
+    if (moved > 1.1 || (moved > 0.2 && GT - (p.dripD || -9) > 2.5)) { p.dripX = x; p.dripZ = z; p.dripD = GT; const ry = p.roofY != null ? p.roofY : R ? Math.max(heightAt(x, z, y), roofAt(x, z, y)) : p.y; DECALS.splat(x + rand(-0.2, 0.2), z + rand(-0.2, 0.2), rand(0.14, 0.32) * Math.min(2, 0.6 + p.bleed * 0.25), 0, 0, ry); }
   }
   if (p.hp <= 0) {
     if (!p.rag) toRagdoll(p, Math.sin(p.h) * 0.8, Math.cos(p.h) * 0.8, 0.6, null);   // they stagger and go down
@@ -736,12 +736,12 @@ function updatePeds(dt) {
       if (settings.gore !== 'off' && p.dead) {
         for (let k = R.spurt.length - 1; k >= 0; k--) { const sp = R.spurt[k]; sp.t -= dt; if (sp.t <= 0) { R.spurt.splice(k, 1); continue; } if (settings.gore === 'high' && Math.random() < 0.7) { const i = sp.i * 3; FX.blood.emit(Pp[i], Pp[i + 1], Pp[i + 2], rand(-1, 1), rand(1.5, 3.5) * sp.t / 3, rand(-1, 1), 0.9, rand(0.04, 0.08), COL.blood, 1, 16, 0.3, 0, 1); } }
         const mx = Pp[24] - R.lx, mz = Pp[26] - R.lz, md = Math.hypot(mx, mz);
-        if (md > 1.1) { if (Pp[25] < heightAt(Pp[24], Pp[26]) + 0.35 && settings.gore === 'high') DECALS.splat(Pp[24], Pp[26], rand(0.35, 0.6), 0); R.lx = Pp[24]; R.lz = Pp[26]; }
-        if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4)); }
+        if (md > 1.1) { if (Pp[25] < heightAt(Pp[24], Pp[26], Pp[25]) + 0.35 && settings.gore === 'high') DECALS.splat(Pp[24], Pp[26], rand(0.35, 0.6), 0, 0, heightAt(Pp[24], Pp[26], Pp[25] + 0.3)); R.lx = Pp[24]; R.lz = Pp[26]; }
+        if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4), heightAt(Pp[24], Pp[26], Pp[25] + 0.3)); }
       }
       if (!p.dead && R.still > (p.isHero ? 40 : 80) && !(p.koT > GT)) { // get back up (not while knocked out cold)
-        p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
-        p.roofY = !p.isHero && p.y > heightAt(p.x, p.z) + 1.5 ? p.y : null; p.tx = p.x; p.tz = p.z;
+        p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z, Pp[25]), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
+        p.roofY = !p.isHero && p.y > heightAt(p.x, p.z, p.y) + 1.5 ? p.y : null; p.tx = p.x; p.tz = p.z;
         if (!p.isHero) panic(p, P.x, P.z, 5);
         if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
       } else { p.x = Pp[24]; p.z = Pp[26]; }

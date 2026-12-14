@@ -90,8 +90,10 @@ function hillsRoads(W, addNode, addEdge) {
   }
   // the profile: the ground under each node, smoothed along the roads, then no steeper than a road should be
   const N = W.nodes, h = HILL.nh = new Float32Array(N.length), adj = new Map();
-  for (const id of mine) h[id] = hillsRaw(N[id].x, N[id].z);
+  const base = (x, z) => { if (!HILL.B) return 0; const i = clamp(Math.round((x - HILL.X0) / HILL.S), 0, HILL.NX), j = clamp(Math.round((z - HILL.Z0) / HILL.S), 0, HILL.NZ); return HILL.B[j * (HILL.NX + 1) + i]; };
+  for (const id of mine) h[id] = hillsRaw(N[id].x, N[id].z) + base(N[id].x, N[id].z);
   for (const r of HILL.roads) for (let i = 0; i + 1 < r.ids.length; i++) { const a = r.ids[i], b = r.ids[i + 1]; for (const [p, q] of [[a, b], [b, a]]) { let l = adj.get(p); if (!l) adj.set(p, l = []); if (!l.includes(q)) l.push(q); } }
+  for (const id of fixed) h[id] = W.ter && id < TER.D.nn ? TER.D.ny[id] : 0;
   const tmp = new Float32Array(N.length);
   for (let it = 0; it < 90; it++) { for (const id of mine) { const l = adj.get(id) || []; let s = h[id]; for (const q of l) s += h[q]; tmp[id] = s / (l.length + 1); } for (const id of mine) h[id] = tmp[id]; }
   for (let it = 0; it < 60; it++) for (const r of HILL.roads) {
@@ -104,7 +106,7 @@ function hillsRoads(W, addNode, addEdge) {
     }
   }
   for (const id of mine) h[id] = Math.max(0, h[id]);
-  for (const id of fixed) h[id] = 0;
+  for (const id of fixed) h[id] = W.ter && id < TER.D.nn ? TER.D.ny[id] : 0;   // where they join the city's roads
   // cut each road into the ground: flat to the road for 36 m either side, easing back to the hillside by 100 m
   const S = HILL.S, W1 = HILL.NX + 1, H = HILL.H, best = new Float32Array(H.length).fill(1e9), tgt = new Float32Array(H.length), R1 = 36, R2 = 100;
   HILL.rg = new Grid(64, 'H');
@@ -125,9 +127,20 @@ function hillsRoads(W, addNode, addEdge) {
 
 // ---------- making the map: called from genPerthOSM once its own roads are in ----------
 function hillsSetup(W, addNode, addEdge) {
+  // on the real ground (35r-relief.js) the hills start right at the map's edge, from the height the land is there
+  HILL.X0 = W.ter ? 12000 : 12400; HILL.B = null; if (W.ter) TER.cutX = HILL.X0;
   const S = HILL.S, NX = HILL.NX = Math.round((HILL.X1 - HILL.X0) / S), NZ = HILL.NZ = Math.round((HILL.Z1 - HILL.Z0) / S), W1 = NX + 1;
   const H = HILL.H = new Float32Array(W1 * (NZ + 1));
   for (let j = 0; j <= NZ; j++) { const z = HILL.Z0 + j * S, i0 = Math.max(0, Math.floor((hillFoot(z) - 700 - HILL.X0) / S)); for (let i = i0; i <= NX; i++) H[j * W1 + i] = hillsRaw(HILL.X0 + i * S, z); }
+  if (W.ter) {
+    // the plain the scarp rises from: the real ground at the edge (smoothed along it), eased in over 300 m
+    const B = HILL.B = new Float32Array(H.length), edge = new Float32Array(NZ + 1);
+    for (let j = 0; j <= NZ; j++) { const z = HILL.Z0 + j * S; let a = 0; for (let k = -6; k <= 6; k++) a += terH(12250, z + k * 50); edge[j] = a / 13; }
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const x = HILL.X0 + i * S, z = HILL.Z0 + j * S, f = hsm((x - 12050) / 300), k = j * W1 + i;
+      B[k] = f >= 1 ? edge[j] : terH(x, z) * (1 - f) + edge[j] * f; H[k] += B[k];
+    }
+  }
   HILL.rw = W.hw; W.hills = HILL; W.bounds.x1 = HILL.east;
   hillsRoads(W, addNode, addEdge);
 }
@@ -193,7 +206,7 @@ function hillsChunk(ci, cj) {
     const gi = i0 + i, gj = j0 + j, x = HILL.X0 + gi * S, z = HILL.Z0 + gj * S, y = at(gi, gj), v = j * C1 + i;
     const dx = (at(gi + 1, gj) - at(gi - 1, gj)) / (2 * S), dz = (at(gi, gj + 1) - at(gi, gj - 1)) / (2 * S), L = Math.hypot(dx, 1, dz);
     pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nor[v * 3] = -dx / L; nor[v * 3 + 1] = 1 / L; nor[v * 3 + 2] = -dz / L;
-    hillsColour(x, z, y, Math.hypot(dx, dz), c3); col[v * 3] = c3[0]; col[v * 3 + 1] = c3[1]; col[v * 3 + 2] = c3[2];
+    hillsColour(x, z, HILL.B ? y - HILL.B[clamp(gj, 0, HILL.NZ) * W1 + clamp(gi, 0, HILL.NX)] : y, Math.hypot(dx, dz), c3); col[v * 3] = c3[0]; col[v * 3 + 1] = c3[1]; col[v * 3 + 2] = c3[2];
     uv[v * 2] = x / 8; uv[v * 2 + 1] = z / 8;
   }
   const g = new THREE.BufferGeometry();

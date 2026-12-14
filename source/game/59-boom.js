@@ -76,11 +76,11 @@ function fireball(x, y, z, r, opt) {
   BOOM.balls.push({ m, t: -(opt && opt.delay || 0), life: opt && opt.life || 2.2, r, vx: opt && opt.vx || 0, vy: opt && opt.vy != null ? opt.vy : r * 0.9, vz: opt && opt.vz || 0, tau: opt && opt.tau || 0.11, cool: opt && opt.cool || 0.5, heat0: opt && opt.heat || 1.45 });
 }
 function shockRing(x, y, z, r) {
-  const m = new THREE.Mesh(BOOM.ringGeo, BOOM.ringMat.clone()); m.position.set(x, Math.max(heightAt(x, z), y - 3) + 0.15, z); m.renderOrder = 8; m.frustumCulled = false; scene.add(m);
+  const m = new THREE.Mesh(BOOM.ringGeo, BOOM.ringMat.clone()); m.position.set(x, Math.max(heightAt(x, z, y + 0.5), y - 3) + 0.15, z); m.renderOrder = 8; m.frustumCulled = false; scene.add(m);
   BOOM.rings.push({ m, t: 0, r });
 }
 function boomFX(x, y, z, power, big) {
-  const P = power, gh = heightAt(x, z), camD = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  const P = power, gh = heightAt(x, z, y + 0.5), camD = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z);
   const low = settings.quality === 'low';
   // core fireball cluster
   const n = Math.round((big ? 11 : 4 + P * 2) * (low ? 0.6 : 1));
@@ -114,7 +114,7 @@ function boomFX(x, y, z, power, big) {
   for (let k = 0; k < nc && BOOM.chunks.length < 80; k++) { const a = Math.random() * TAU, s = rand(7, 20) * Math.sqrt(P); BOOM.chunks.push({ x, y: y + 0.6, z, vx: Math.cos(a) * s, vy: rand(6, 18) * Math.sqrt(P), vz: Math.sin(a) * s, sz: rand(0.12, 0.42) * (big ? 1.6 : 1), rx: rand(-8, 8), ry: rand(-8, 8), ax: 0, ay: 0, t: 0, fire: Math.random() < 0.45 }); }
   // a smoke plume that keeps rising for a while
   BOOM.plumes.push({ x, y: gh, z, t: 0, life: big ? 75 : 6 + P * 4, rate: big ? 26 : 7 + P * 3, size: big ? 7 : 2.2 + P, rise: big ? 9 : 4 });
-  DECALS.splat(x, z, (big ? 9 : 4) * Math.sqrt(P), 1);
+  DECALS.splat(x, z, (big ? 9 : 4) * Math.sqrt(P), 1, 0, gh);
   // sound travels at ~340 m/s
   BOOM.sounds.push({ t: GT + camD / 340, v: clamp(1.15 - camD / (big ? 520 : 260), 0.08, 1), big, far: camD });
   G.shake = Math.max(G.shake, clamp(1.25 - camD / (big ? 150 : 65), 0, 1) * Math.min(2.2, P * (big ? 1.6 : 1)));
@@ -171,7 +171,7 @@ function updateBoom(dt) {
     const c = BOOM.chunks[i];
     if (!c) { CM.setMatrixAt(i, _zeroM); continue; }
     c.t += dt; c.vy -= 22 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.ax += c.rx * dt; c.ay += c.ry * dt;
-    const gh = heightAt(c.x, c.z);
+    const gh = heightAt(c.x, c.z, c.y);
     if (c.y < gh + c.sz * 0.5) { c.y = gh + c.sz * 0.5; c.vy *= -0.3; c.vx *= 0.55; c.vz *= 0.55; c.rx *= 0.5; c.ry *= 0.5; }
     if (c.t < 1.8 && Math.random() < 0.6) { if (c.fire) FX.fire.emit(c.x, c.y, c.z, 0, 0.5, 0, rand(0.15, 0.3), rand(0.4, 0.7), COL.fire, 1, -1, 1, 0.8, 4); FX.smoke.emit(c.x, c.y, c.z, rand(-0.2, 0.2), 0.6, rand(-0.2, 0.2), rand(0.8, 1.6), rand(0.3, 0.6), COL.dark, 0.55, -0.2, 0.5, 0.9, 4); }
     _q.setFromEuler(_eul.set(c.ax, c.ay, 0)); _v1.set(c.x, c.y, c.z); _s.set(c.sz, c.sz * 0.7, c.sz * 1.2); _m.compose(_v1, _q, _s); CM.setMatrixAt(i, _m);

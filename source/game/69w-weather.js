@@ -183,7 +183,7 @@ function lightningStrike(x, y, z, v) {
   else SFX.play('thunder2', clamp(1 - d / 900, 0.2, 0.7), 0.85 * SFX.vary(0.06), Math.min(2.5, d / 340), 1800);
   if (d < 300) {
     sparks(x, y + 0.3, z, 24); FX.smoke.emit(x, y + 0.5, z, 0, 2, 0, 2.5, 2, COL.smoke, 0.45, -0.2, 0.4, 1.3, 4);
-    if (Math.abs(y - heightAt(x, z)) < 0.5) DECALS.splat(x, z, 2.4, 1);
+    if (Math.abs(y - heightAt(x, z, y)) < 0.5) DECALS.splat(x, z, 2.4, 1, 0, heightAt(x, z, y));
     G.shake = Math.max(G.shake, clamp(0.9 - d / 120, 0, 0.9));
   }
   if (v) lightningHitCar(v);

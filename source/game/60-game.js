@@ -263,7 +263,7 @@ function updateCamera(dt) {
       const dist = (D.camD + clamp(pl.speed / 80, 0, 1) * 4) * port * (pl.wreck ? 1.4 : 1) * CAM.carZoom, cpit = clamp(pl.pitch, -0.7, 0.7) * 0.55;
       const cx = Math.sin(CAM.h + CAM.ly), cz = Math.cos(CAM.h + CAM.ly);
       px = pl.x - cx * dist * Math.cos(cpit); pz = pl.z - cz * dist * Math.cos(cpit);
-      CAM.y = lerp(CAM.y, pl.y + D.camH - Math.sin(cpit) * dist + CAM.lp * dist * 0.8, damp(4, dt)); py = Math.max(CAM.y, heightAt(px, pz) + 1.2);
+      CAM.y = lerp(CAM.y, pl.y + D.camH - Math.sin(cpit) * dist + CAM.lp * dist * 0.8, damp(4, dt)); py = Math.max(CAM.y, heightAt(px, pz, pl.y) + 1.2);
       lx = pl.x + cx * 10; lz = pl.z + cz * 10; ly = pl.y + 1.6 + Math.sin(cpit) * 10;
     }
   } else if (car && car.loop && CAM.mode !== 2) {
@@ -304,7 +304,7 @@ function updateCamera(dt) {
       const t = camOcclude(p.x, p.z, fy, fx + cdx * d0, fz + cdz * d0), want = t < 1 ? Math.max(0.1, t - 0.04) : 1;
       CAM.frac = want < (CAM.frac || 1) ? want : lerp(CAM.frac || 1, want, damp(2.5, dt));
       const d1 = d0 * CAM.frac;
-      px = fx + cdx * d1; pz = fz + cdz * d1; py = Math.max(fy + cdy * d1, heightAt(px, pz) + 0.3);
+      px = fx + cdx * d1; pz = fz + cdz * d1; py = Math.max(fy + cdy * d1, heightAt(px, pz, F.y + 1) + 0.3);
       lx = fx; ly = fy; lz = fz;
     }
     CAM.y = py;
@@ -334,7 +334,7 @@ function updateCamera(dt) {
     tx = sx + (tx - sx) * CAM.frac; tz = sz + (tz - sz) * CAM.frac;
     if (!car && G.onFoot && (HERO.chute || HERO.fly) && HERO.p && !HERO.p.rag) CAM.y += (HERO.vy || 0) * dt;   // keep pace with a fast fall instead of trailing below
     CAM.y = lerp(CAM.y, F.y + hgt, damp(car && !car.onGround ? 2.5 : 6, dt));
-    px = tx; pz = tz; py = Math.max(CAM.y, heightAt(px, pz) + 0.6);
+    px = tx; pz = tz; py = Math.max(CAM.y, heightAt(px, pz, F.y + 1) + 0.6);
     const lh = Math.sin(CAM.h), lv = Math.cos(CAM.h);
     lx = F.x + lh * look + (car ? F.vx * 0.08 : 0); lz = F.z + lv * look + (car ? F.vz * 0.08 : 0); ly = F.y + lookY;
   }
@@ -345,12 +345,12 @@ function updateCamera(dt) {
   }
   const sh = G.shake; G.shake *= Math.exp(-5 * dt); const tt = performance.now() / 1000;
   camera.position.set(px + (Math.sin(tt * 41) + Math.sin(tt * 27.3)) * 0.5 * sh, py + (Math.sin(tt * 37.7) + Math.sin(tt * 19.1)) * 0.5 * sh, pz + Math.sin(tt * 33.1) * sh);
-  if (W.hills) { const gq = heightAt(camera.position.x, camera.position.z) + 0.8; if (camera.position.y < gq) camera.position.y = gq; }   // never inside a hillside
+  if (W.hills) { const gq = heightAt(camera.position.x, camera.position.z, F.y + 1) + 0.8; if (camera.position.y < gq) camera.position.y = gq; }   // never inside a hillside
   camera.lookAt(lx, ly, lz);
   if (CAM.roll) camera.rotateZ(CAM.roll);
   // depth precision: the higher the camera, the further out the near clip plane can go. Without this, surfaces a few
   // millimetres apart (runways on sand, pads, road markings) shimmer and flicker when seen from the air
-  { const alt = camera.position.y - heightAt(camera.position.x, camera.position.z), fp = CAM.fpFoot || CAM.fpBike || (G.plane && CAM.mode === 2) || (!G.onFoot && !G.plane && CAM.mode === 2);
+  { const alt = camera.position.y - heightAt(camera.position.x, camera.position.z, F.y + 1), fp = CAM.fpFoot || CAM.fpBike || (G.plane && CAM.mode === 2) || (!G.onFoot && !G.plane && CAM.mode === 2);
     const toF = Math.hypot(camera.position.x - F.x, camera.position.y - F.y, camera.position.z - F.z), nr = fp ? 0.1 : clamp(Math.min(Math.max(0.35, alt * 0.022), toF * 0.12), 0.1, 2.6); camera.near = lerp(camera.near, nr, nr < camera.near ? 1 : damp(4, dt)); }
   const fov = (CAM.fpBike ? 8 : 0) + (G.plane ? 60 + clamp(G.plane.speed / 120, 0, 1) * 16 : (car ? 62 + clamp(sp / 55, 0, 1) * 14 + (car.boosting ? 6 : 0) : G.onFoot && HERO.chute ? (HERO.chute.free ? 70 : 68) : 58) - sc * 10);
   if (ARMS.scoped && G.onFoot) camera.fov = lerp(camera.fov, 11, damp(14, dt)); else camera.fov = lerp(camera.fov, fov, damp(camera.fov < 30 ? 12 : 3, dt)); camera.updateProjectionMatrix();
@@ -358,7 +358,7 @@ function updateCamera(dt) {
   for (const m of ptMats) m.uniforms.uScale.value = scale;
   sky.position.copy(camera.position); starPts.position.copy(camera.position);
   const T = TNOW();
-  const shY = Math.min(F.y, heightAt(F.x, F.z) + 24);   // keep the shadow box on the ground under you, not up in the sky
+  const shY = Math.min(F.y, heightAt(F.x, F.z, F.y) + 24);   // keep the shadow box on the ground under you, not up in the sky
   sun.position.set(F.x + T.sunDir[0] * 160, shY + T.sunDir[1] * 160, F.z + T.sunDir[2] * 160); sun.target.position.set(F.x, shY, F.z);
 }
 // ---------------- glow sprites ----------------
@@ -707,7 +707,7 @@ function loadWorld(id) {
   W = genWorld(id);
   DECALS.clear();
   W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
-  buildShops(); initStructs(); termsFind(); osmbInit(); towersInit(); termsInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  buildShops(); initStructs(); termsFind(); osmbInit(); towersInit(); termsInit(); hillsInit(); terInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -776,7 +776,7 @@ function resetPlayerCar() {
   const P = G.player; if (!P || G.down || P.wrecked) return;
   if (G.resetCd && GT - G.resetCd < 1.5) return; G.resetCd = GT;
   if (P.flipped || P.tumble) {
-    P.roll = P.pit = P.rollV = P.pitV = 0; P.flipped = P.tumble = false; P.onGround = false; P.y = Math.max(heightAt(P.x, P.z), roofAt(P.x, P.z, P.y)) + 0.4; P.vy = 0; P.vx *= 0.2; P.vz *= 0.2; P.av = 0;
+    P.roll = P.pit = P.rollV = P.pitV = 0; P.flipped = P.tumble = false; P.onGround = false; P.y = Math.max(heightAt(P.x, P.z, P.y), roofAt(P.x, P.z, P.y)) + 0.4; P.vy = 0; P.vx *= 0.2; P.vz *= 0.2; P.av = 0;
     feed('Car rolled back over'); return;
   }
   const nl = nearestLane(P.x, P.z), e = nl.e, A = W.nodes[e.a], B = W.nodes[e.b];
@@ -842,6 +842,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
+  if (TER.on) terStream(camera.position.x, camera.position.z);
   updateShops(dt); updateStores(dt); styleUpdate(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt); updateFood(dt); updateBeach(dt); updateTerms(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }

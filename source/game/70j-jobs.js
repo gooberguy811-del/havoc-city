@@ -317,7 +317,7 @@ STEP.hit = {
     for (const t of st.targets) {
       const cfg = Object.assign(randomTrafficCfg(), t.car || {}, { plate: 'TARGET' });
       let v = null;
-      if (t.moving) { const pt = randomLanePoint(t.at[0], t.at[1], 0, 160, false); if (pt) { v = new Vehicle(cfg, 'traffic'); v.place(pt.x, pt.z, pt.h, 9); aiInit(v, pt.edge, pt.from); } }
+      if (t.moving) { const pt = randomLanePoint(t.at[0], t.at[1], 0, 160, false); if (pt) { v = new Vehicle(cfg, 'traffic'); v.place(pt.x, pt.z, pt.h, 9, laneY(pt.edge, pt.x, pt.z)); aiInit(v, pt.edge, pt.from); } }
       if (!v) { clearArea(t.at[0], t.at[1], 6); v = new Vehicle(cfg, 'parked'); v.place(t.at[0], t.at[1], t.at[2], 0); }
       v.mission = true; v.target = true; VEH.list.push(v); s.cars.push(v);
     }

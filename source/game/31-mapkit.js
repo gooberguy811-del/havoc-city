@@ -204,7 +204,7 @@ function onDeck(Wd, x, z) {
 }
 function waterAtW(Wd, x, z) {
   if (!Wd || !Wd.waters) return false;
-  if (Wd.wmask) return maskWater(Wd.wmask, x, z) && !onDeck(Wd, x, z);
+  if (Wd.wmask) return maskWater(Wd.wmask, x, z) && !(Wd.ter && terH(x, z) > -0.05) && !onDeck(Wd, x, z);
   return waterAtRects(Wd, x, z);
 }
 // rle: one row per source line, 'start,length,...' in hex, rows split by ';'

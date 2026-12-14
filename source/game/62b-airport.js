@@ -108,7 +108,7 @@ function updateAirTraffic(dt) {
   if (s > 1800) { ATC.wait = 30 + Math.random() * 25; m.visible = false; return; }
   const alt = (x) => x < -340 ? 16 + (-340 - x) * 0.075 : x < 150 ? 16 : 16 + (x - 150) * 0.15;
   const u = d * s, v = 301, y = alt(s), y2 = alt(s + 5);
-  m.position.set(A.ox + u * A.ux + v * A.vx, y, A.oz + u * A.uz + v * A.vz);
+  m.position.set(A.ox + u * A.ux + v * A.vx, y + (ap.y || 0), A.oz + u * A.uz + v * A.vz);
   const dx = d * A.ux, dz = d * A.uz; m.rotation.set(0, 0, 0); m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(dx, dz); m.rotation.x = -Math.atan2(y2 - y, 5) - 0.05;
   m.visible = true; if (m.gear) m.gear.visible = s < 300;
   const c = camera.position, dist = Math.hypot(m.position.x - c.x, m.position.y - c.y, m.position.z - c.z);

@@ -55,7 +55,7 @@ function findEnterable() {
 function chuteAlt() {
   const p = HERO.p; if (!p || !G.onFoot || G.down || HERO.swim) return 0;
   const x = p.rag ? p.rag.pos[24] : p.x, y = p.rag ? p.rag.pos[25] - 0.9 : p.y, z = p.rag ? p.rag.pos[26] : p.z;
-  return y - heightAt(x, z);
+  return y - heightAt(x, z, y);
 }
 function canDeploy() {
   if (HERO.chute && !HERO.chute.free) return false;
@@ -101,7 +101,7 @@ function enterVehicle(v) {
     else { addHeat(0.5, 0, false); feed((v.bike ? 'Knocked the rider off a ' : 'Carjacked a ') + ((BODIES[v.cfg.body] || {}).name || 'car')); }
     v.ai = null;
   }
-  if (v.bike) { setRiderLook(v.model, Object.assign({ helmet: '#121316' }, HERO_LOOK)); if (v.flipped) { v.flipped = false; v.roll = v.rollV = v.pit = v.pitV = 0; v.onGround = true; v.y = Math.max(heightAt(v.x, v.z), roofAt(v.x, v.z, v.y)); v.vx = v.vz = v.av = 0; } }
+  if (v.bike) { setRiderLook(v.model, Object.assign({ helmet: '#121316' }, HERO_LOOK)); if (v.flipped) { v.flipped = false; v.roll = v.rollV = v.pit = v.pitV = 0; v.onGround = true; v.y = Math.max(heightAt(v.x, v.z, v.y), roofAt(v.x, v.z, v.y)); v.vx = v.vz = v.av = 0; } }
   if (v.locked) { v.lockFlash = 0.45; SFX.chirp(false); }
   if (v.tank) baseAircraftTaken(v);   // your own keys: it opens for you and locks again when you leave
   v.kind = 'player'; v.abandoned = false;
@@ -125,7 +125,7 @@ function exitVehicle() {
   const v = G.player; if (!v || G.down) return;
   // step out beside the car, at the car's own level: on a rooftop you get out onto the roof, not down in the street.
   // a door that opens over the edge (or into a wall) is skipped for one that doesn't; failing both, out the driver's side
-  const lvl = sp => Math.max(heightAt(sp.x, sp.z), roofAt(sp.x, sp.z, v.y + 0.5)), onLevel = sp => !pointBlocked(sp.x, sp.z, v.y) && Math.abs(lvl(sp) - v.y) < 1.2;
+  const lvl = sp => Math.max(heightAt(sp.x, sp.z, v.y + 0.5), roofAt(sp.x, sp.z, v.y + 0.5)), onLevel = sp => !pointBlocked(sp.x, sp.z, v.y) && Math.abs(lvl(sp) - v.y) < 1.2;
   let side = 1, dp = doorPoint(v, 1);
   if (!onLevel(dp)) { const o = doorPoint(v, -1); if (onLevel(o)) { side = -1; dp = o; } else if (pointBlocked(dp.x, dp.z, v.y) && !pointBlocked(o.x, o.z, v.y)) { side = -1; dp = o; } }
   const outY = Math.max(lvl(dp), v.y);
@@ -217,7 +217,7 @@ function heroUpdate(dt) {
   if (MELEE.held) p.sp = clamp(p.sp, -1.2, 1.7); else if (MELEE.lunge) p.sp = Math.max(p.sp, 8.5); else if (MELEE.act && MELEE.act !== 'fly') p.sp *= Math.exp(-4 * dt);   // you slow up to throw a punch (and dive in for a grab)
   const lunging = !!MELEE.lunge || MELEE.act === 'fly', mvH = HERO.rbx && HERO.mvYaw !== undefined && !lunging ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;
-  const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
+  const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z, p.y), roofAt(p.x, p.z, p.y));
   if (I.jump && !swim && !MELEE.held && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
   const C2 = HERO.chute;
   if (C2 && C2.free) HERO.vy = Math.max(HERO.vy - 16 * dt, fwd > 0 ? -44 : -36);

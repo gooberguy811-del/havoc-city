@@ -14,6 +14,7 @@ const _pf = new THREE.Vector3(), _pv = new THREE.Vector3(), _bxA = [];
 
 function genAirport(W, id) {
   const A = AIRPORT_SITES[id]; if (!A) return;
+  const snap = A.y ? terSnap(W) : null;
   const pt = (u, v) => [A.ox + u * A.ux + v * A.vx, A.oz + u * A.uz + v * A.vz];
   const rect = (u0, v0, u1, v1) => { const a = pt(u0, v0), b = pt(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };
   const yaw = (du, dv) => Math.atan2(du * A.ux + dv * A.vx, du * A.uz + dv * A.vz);
@@ -91,6 +92,7 @@ function genAirport(W, id) {
   ap.roads.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z: best.z });
   const [lx, lz] = pt(0, 29); ap.lx = lx; ap.lz = lz;
   ap.hangar = { cut: hcut, rect: hr };
+  if (snap) { terLiftSince(W, snap, A.y); for (const p of ap.pave) p.y += A.y; for (const c of hcut) c[4] += A.y; ap.y = A.y; }   // on the hills: up on its level pad
   W.airport = ap;
   const B = W.bounds; B.x0 = Math.min(B.x0, all.x0 - 4); B.x1 = Math.max(B.x1, all.x1 + 4); B.z0 = Math.min(B.z0, all.z0 - 4); B.z1 = Math.max(B.z1, all.z1 + 4);
   // paved surfaces are drawn as custom geometry so they can sit at the right height over raised blocks
@@ -172,7 +174,7 @@ class Plane {
   }
   sync() {
     const r = this.m.root; r.position.set(this.x, this.y - (this.wreck ? this.belly || 0 : 0), this.z); r.rotation.set(-this.pitch, this.yaw, this.roll, 'YXZ');   // a wreck lies on its belly, gear folded
-    if (this.m.gear) this.m.gear.visible = !this.wreck && (this.ground || this.y - heightAt(this.x, this.z) < 35);   // airliners fold their gear away once they're up
+    if (this.m.gear) this.m.gear.visible = !this.wreck && (this.ground || this.y - heightAt(this.x, this.z, this.y) < 35);   // airliners fold their gear away once they're up
     this.h = this.yaw; this.vx = this.V.x; this.vz = this.V.z; this.vy = this.V.y; this.speed = this.V.length(); this.vf = this.speed;
   }
   remove() { scene.remove(this.m.root); this.m.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const i = PLANES.list.indexOf(this); if (i >= 0) PLANES.list.splice(i, 1); }
@@ -284,7 +286,7 @@ function leavePlane() {
   else { HERO.bailCar = null; HERO.bailUntil = GT + 4; toRagdoll(p, pl.V.x * 0.5, pl.V.z * 0.5, Math.min(s * 0.4, 10), null); HERO.hp = Math.max(15, HERO.hp - Math.min(25, s * 0.5)); }
   updateFocus();
 }
-function planeGround(pl) { return W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : heightAt(pl.x, pl.z); }
+function planeGround(pl) { return W.waters && waterAt(pl.x, pl.z, pl.y) ? WATER_SURF : heightAt(pl.x, pl.z, pl.y); }
 // a bullet against a plane's own shape: a quick sphere round it first, then the triangles of the model you see
 const _plRay = new THREE.Raycaster(), _plHits = [], _plO = new THREE.Vector3(), _plD = new THREE.Vector3(), _plM = new THREE.Matrix4(), _plS = new THREE.Vector3();
 function planeHitParts(pl) {
@@ -382,7 +384,7 @@ function planeWreckFall(pl, dt) {
       pl.x += nx * (m + 0.05); pl.z += nz * (m + 0.05); if (vn < 0) { V.x -= 1.2 * vn * nx; V.z -= 1.2 * vn * nz; }
     }
   }
-  const water = W.waters && waterAt(pl.x, pl.z), g = water ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+  const water = W.waters && waterAt(pl.x, pl.z, pl.y), g = water ? WATER_SURF : Math.max(heightAt(pl.x, pl.z, pl.y + 1), roofAt(pl.x, pl.z, pl.y + 1));
   if (pl.y > g) return;
   const imp = -V.y; pl.y = g; pl.fall = false; pl.ground = true; pl.wreckT = GT;
   const [rl, pm] = planeRest(pl); pl.roll = clamp(wrapA(pl.roll), -rl, rl); pl.pitch = clamp(pl.pitch, -pm, pm * 0.8);   // it ends up lying on its belly, folded
@@ -391,7 +393,7 @@ function planeWreckFall(pl, dt) {
   V.set(0, 0, 0);
   if (imp > 9) explode(pl.x, g + 1, pl.z, pl.def.kind === 'jet' ? 2 : 1.5, pl.byPlayer ? 'hero' : null, null, false);
   else SFX.thud(clamp(imp * 2, 3, 12), pl.x, pl.z);
-  for (let q = 0; q < 3; q++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(20, 35), g > heightAt(pl.x, pl.z) + 1 ? g : undefined);
+  for (let q = 0; q < 3; q++) addFire(pl.x + rand(-4, 4), pl.z + rand(-4, 4), rand(1.4, 2.4), rand(20, 35), g > heightAt(pl.x, pl.z, pl.y) + 1 ? g : undefined);
 }
 // is any of it on screen?
 function planeSeen(pl) {
@@ -562,11 +564,11 @@ function updateBombs(dt) {
     const b = BOMBS.list[i]; b.t += dt;
     b.vy -= GRAV * dt; const k = Math.exp(-0.1 * dt); b.vx *= k; b.vz *= k;
     const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, nz = b.z + b.vz * dt;
-    let hit = ny <= heightAt(nx, nz) + 0.25;
+    let hit = ny <= heightAt(nx, nz, ny + 0.5) + 0.25;
     if (!hit) { W.boxGrid.query(nx - 0.3, nz - 0.3, nx + 0.3, nz + 0.3, _bxB); for (const q of _bxB) if (nx > q.x0 && nx < q.x1 && nz > q.z0 && nz < q.z1 && ny < q.h) { hit = true; break; } }
     if (!hit) for (const v of VEH.list) if (Math.abs(v.x - nx) < 2.3 && Math.abs(v.z - nz) < 2.3 && ny < v.y + v.height && ny > v.y - 0.5) { hit = true; break; }
     b.x = nx; b.y = ny; b.z = nz; b.m.position.set(nx, ny, nz); b.m.lookAt(nx + b.vx, ny + b.vy, nz + b.vz);
-    if (hit || b.t > 25) { scene.remove(b.m); BOMBS.list.splice(i, 1); if (hit) explode(nx, Math.max(ny, heightAt(nx, nz)) + 0.4, nz, 2.4, 'hero', null, false); }
+    if (hit || b.t > 25) { scene.remove(b.m); BOMBS.list.splice(i, 1); if (hit) explode(nx, Math.max(ny, heightAt(nx, nz, ny + 0.5)) + 0.4, nz, 2.4, 'hero', null, false); }
   }
 }
 function updatePlanes(dt) {
@@ -585,7 +587,7 @@ function updatePlanes(dt) {
       else {
         if (Math.random() < 0.4) FX.smoke.emit(pl.x + rand(-2, 2), pl.y + 1.5, pl.z + rand(-2, 2), rand(-0.5, 0.5), rand(2, 4), rand(-0.5, 0.5), rand(3, 6), rand(1.5, 3), COL.dark, 0.5, -0.2, 0.2, 1, 4);
         if ((pl.chkT = (pl.chkT || 0) + dt) > 0.2) {   // what it's lying on went (a floor, a roof, a building coming down): it falls again
-          pl.chkT = 0; const g = W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : Math.max(heightAt(pl.x, pl.z), roofAt(pl.x, pl.z, pl.y + 1));
+          pl.chkT = 0; const g = W.waters && waterAt(pl.x, pl.z, pl.y) ? WATER_SURF : Math.max(heightAt(pl.x, pl.z, pl.y + 1), roofAt(pl.x, pl.z, pl.y + 1));
           if (pl.y > g + 0.4) { pl.fall = true; pl.ground = false; pl.V.set(0, 0, 0); pl.spinR = rand(-0.5, 0.5); pl.spinP = rand(-0.3, 0.2); pl.spinY = rand(-0.2, 0.2); }
         }
         const age = GT - pl.wreckT;   // a wreck burns out and is cleared away: at once when you're not looking, after a minute anyway

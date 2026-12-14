@@ -91,7 +91,7 @@ function updateRubble(dt) {
       if (m === l) { c.x = b.x0 - r; c.vx = -Math.abs(c.vx) * 0.3; } else if (m === rr) { c.x = b.x1 + r; c.vx = Math.abs(c.vx) * 0.3; } else if (m === t) { c.z = b.z0 - r; c.vz = -Math.abs(c.vz) * 0.3; } else { c.z = b.z1 + r; c.vz = Math.abs(c.vz) * 0.3; }
     }
     // the ground: bounce, scrape to a stop, then go to sleep
-    const ey = rubbleHalfY(c), gh = heightAt(c.x, c.z) + ey;
+    const ey = rubbleHalfY(c), gh = heightAt(c.x, c.z, c.y) + ey;
     if (c.y < gh) {
       const imp = -c.vy; c.y = gh;
       c.vy = imp > 2.5 ? Math.min(5, imp * 0.22) : 0; const f = Math.exp(-6 * dt); c.vx *= f; c.vz *= f; c.wx *= 0.7; c.wy *= 0.7; c.wz *= 0.7;

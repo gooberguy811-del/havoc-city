@@ -43,8 +43,8 @@ class Vehicle {
     if (this.bike) { this.cr = 0.42; this.co = [d.front - 0.42, 0, d.rear + 0.42]; setRiderLook(this.model, { shirt: pick(TRAFFIC_COLORS), pants: pick(['#2a3550', '#1b1c1f', '#3a3d42']), skin: pick(SKIN), helmet: pick(TRAFFIC_COLORS) }); }
   }
   get speed() { return Math.hypot(this.vx, this.vz); }
-  place(x, z, h, speed = 0) {
-    this.x = x; this.z = z; this.h = h; this.y = heightAt(x, z); this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed; this.av = 0; this.vy = 0; this.onGround = true;
+  place(x, z, h, speed = 0, y) {   // y: the road's height there, if known (on a bridge or in a tunnel)
+    this.x = x; this.z = z; this.h = h; this.y = y != null ? heightAt(x, z, y + 0.3) : heightAt(x, z); this.vx = Math.sin(h) * speed; this.vz = Math.cos(h) * speed; this.av = 0; this.vy = 0; this.onGround = true;
     this.roll = this.pit = this.rollV = this.pitV = 0; this.tumble = this.flipped = false; this.syncModel(0);
   }
   remove() {
@@ -59,7 +59,7 @@ class Vehicle {
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
     // the nose must clear the ground ahead and the tail the ground behind (tan of the nose-up angle between lo and hi):
     // over a crest the car keeps the pitch it had, in a dip the body rides up, and it never sinks into a ramp
-    const up = this.y > heightAt(this.x, this.z) + 0.3, gAt = up ? (x, z) => surfAt(x, z, this.y) : heightAt;   // up on a roof, a container or a crate: its top is the ground under the wheels
+    const yq = this.y, up = this.y > heightAt(this.x, this.z, yq) + 0.3, gAt = up ? (x, z) => surfAt(x, z, yq) : (x, z) => heightAt(x, z, yq);   // up on a roof, a container or a crate: its top is the ground under the wheels
     const hf = gAt(this.x + fx * hb, this.z + fz * hb), hr = gAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
     let pt, lift = 0;
     if (upright) pt = -Math.atan(clamp(lo <= hi ? clamp(Math.tan(-this.pitch), lo, hi) : (lo + hi) / 2, -4, 4));
@@ -128,7 +128,7 @@ class Vehicle {
 // standing on is kept in _vRoofB so a hard landing can go through a roof (roofSmash)
 const _vgb = []; let _vRoofB = null;
 function vehGround(v) {
-  const g = heightAt(v.x, v.z); _vRoofB = null;
+  const g = heightAt(v.x, v.z, v.y); _vRoofB = null;
   if (v.y < g + 0.3) return g;   // on the street: nothing to look for
   let h = g; W.boxGrid.query(v.x - 0.2, v.z - 0.2, v.x + 0.2, v.z + 0.2, _vgb);
   for (const b of _vgb) if (!b.gone && b.h > h && b.h <= v.y + 0.6 && v.x > b.x0 && v.x < b.x1 && v.z > b.z0 && v.z < b.z1) { h = b.h; _vRoofB = b; }
@@ -137,7 +137,7 @@ function vehGround(v) {
 // the height of whatever is under one wheel of a car riding at height y: the ground, or a box top it could be standing on
 const _vsb = [];
 function surfAt(x, z, y) {
-  const g = heightAt(x, z); if (y < g + 0.3) return g;
+  const g = heightAt(x, z, y); if (y < g + 0.3) return g;
   let h = g; W.boxGrid.query(x - 0.05, z - 0.05, x + 0.05, z + 0.05, _vsb);
   for (const b of _vsb) if (!b.gone && b.h > h && b.h <= y + 0.6 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) h = b.h;
   return h;
@@ -198,12 +198,12 @@ function stepVehicle(v, dt) {
     if (v.tank) yaw = yaw * 0.4 + v.steer * 0.8 * clamp(1 - Math.abs(vf) / 14, 0.3, 1);
     if (inp.hand && Math.abs(vf) > 5) yaw *= 1.4;
     if (W.slope && Math.abs(vf) > 1) {   // banked ground: gravity pulls you towards the low side, so a fast car holds a line high on the wall
-      const sr = (heightAt(v.x + rx * 0.9, v.z + rz * 0.9) - heightAt(v.x - rx * 0.9, v.z - rz * 0.9)) / 1.8;
+      const sr = (heightAt(v.x + rx * 0.9, v.z + rz * 0.9, v.y) - heightAt(v.x - rx * 0.9, v.z - rz * 0.9, v.y)) / 1.8;
       if (Math.abs(sr) > 0.04) yaw += GRAV * sr / Math.sqrt(1 + sr * sr) / Math.max(4, Math.abs(vf)) * Math.sign(vf) * 0.9;
     }
     yaw += v.drag * clamp(vf, -14, 14) * 0.03;
     v.av += (yaw - v.av) * Math.min(1, dt * 9);
-    if (W.slope) { const hb = st.wb / 2, sl = (heightAt(v.x + fx * hb, v.z + fz * hb) - heightAt(v.x - fx * hb, v.z - fz * hb)) / st.wb; vf -= GRAV * sl / Math.sqrt(1 + sl * sl) * dt; }   // gravity along the slope
+    if (W.slope) { const hb = st.wb / 2, sl = (heightAt(v.x + fx * hb, v.z + fz * hb, v.y) - heightAt(v.x - fx * hb, v.z - fz * hb, v.y)) / st.wb; vf -= GRAV * sl / Math.sqrt(1 + sl * sl) * dt; }   // gravity along the slope
     v.vx = fx * vf + rx * vr; v.vz = fz * vf + rz * vr;
   } else if (v.flipped) {
     const k = Math.exp(-2.4 * dt); v.vx *= k; v.vz *= k; v.av *= Math.exp(-3 * dt); v.boosting = false;
@@ -258,7 +258,7 @@ function stepVehicle(v, dt) {
     if (W.slope) {
       const sp = Math.hypot(v.vx, v.vz);
       if (sp > 0.5) {
-        const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.2, px = v.x + ux * reach, pz = v.z + uz * reach, ghf = heightAt(px, pz);
+        const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.2, px = v.x + ux * reach, pz = v.z + uz * reach, ghf = heightAt(px, pz, v.y);
         if (v.ghF != null && Math.hypot(px - v.ghFx, pz - v.ghFz) < sp * dt * 1.6 + 0.3 && ghf - v.ghF > Math.hypot(px - v.ghFx, pz - v.ghFz) * 2.2 + 0.15 && ghf > v.y + 0.35) face = true;
         v.ghF = ghf; v.ghFx = px; v.ghFz = pz;
       } else v.ghF = null;
@@ -294,7 +294,7 @@ function stepVehicle(v, dt) {
     }
     // the bumper reaching a ramp's cliff face before the middle of the car gets there (a face is far steeper than any slope you can land on)
     let airFace = false;
-    if (W.slope) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
+    if (W.slope) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach, v.y); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
     if (!flipper && (Math.abs(v.rollV) > 0.4 || Math.abs(v.pitV) > 0.6)) v.tumble = true;
     else if (W.slope && (airFace || (v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)))) {
       // flew into the side of a ramp rather than onto its top: bounce off the face
@@ -303,7 +303,7 @@ function stepVehicle(v, dt) {
     }
     else if (v.y <= gh && !(roofB && roofSmash(v, roofB, gh, -v.vy))) {
       let imp = -v.vy;
-      if (W.slope) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz) - heightAt(v.x - ux, v.z - uz)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
+      if (W.slope) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz, v.y) - heightAt(v.x - ux, v.z - uz, v.y)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
       v.y = gh; v.vy = 0; v.onGround = true; v.bump = -Math.min(0.25, imp * 0.02); v.rollV = 0;
       let crashed = false;
       if (flipper) {
@@ -516,10 +516,10 @@ function initSkids() {
 // turbo: what nitro adds on top of the car's own pull and top speed (2.5 times what it used to: +75% pull became +188%, +25% top speed became +63%)
 const NITRO = { acc: 1 + 0.75 * 2.5, top: 1 + 0.25 * 2.5 };
 function clearSkids() { for (let k = 0; k < SKID.max; k++) SKID.mesh.setMatrixAt(k, _zeroM); SKID.mesh.instanceMatrix.needsUpdate = true; for (const v of VEH.list) v.skid = null; }
-function skidMark(x0, z0, x1, z1) {
+function skidMark(x0, z0, x1, z1, y) {
   const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz); if (len < 0.05 || len > 3) return;
   const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-  _v1.set(mx, heightAt(mx, mz) + 0.014, mz); _q.setFromAxisAngle(UP, Math.atan2(dx, dz)); _s.set(0.24, 1, len + 0.05);
+  _v1.set(mx, heightAt(mx, mz, y) + 0.014, mz); _q.setFromAxisAngle(UP, Math.atan2(dx, dz)); _s.set(0.24, 1, len + 0.05);
   _m.compose(_v1, _q, _s); _s.set(1, 1, 1);
   SKID.mesh.setMatrixAt(SKID.i++ % SKID.max, _m); SKID.mesh.instanceMatrix.needsUpdate = true;
 }
@@ -534,7 +534,7 @@ function updateSkids(v) {
   v.skid.length = Math.min(v.skid.length, pts.length);
   for (let k = 0; k < pts.length; k++) {
     const L = v.skid[k]; if (!L) { v.skid[k] = pts[k]; continue; }
-    if ((pts[k][0] - L[0]) ** 2 + (pts[k][1] - L[1]) ** 2 > 0.16) { if (!(v.wlost[k === 0 ? 2 : k === 1 ? 3 : k === 2 ? 0 : 1])) skidMark(L[0], L[1], pts[k][0], pts[k][1]); v.skid[k] = pts[k]; }
+    if ((pts[k][0] - L[0]) ** 2 + (pts[k][1] - L[1]) ** 2 > 0.16) { if (!(v.wlost[k === 0 ? 2 : k === 1 ? 3 : k === 2 ? 0 : 1])) skidMark(L[0], L[1], pts[k][0], pts[k][1], v.y); v.skid[k] = pts[k]; }
   }
 }
 // ---------------- water: splashes, sinking, swimming out ----------------
@@ -596,7 +596,7 @@ function updateDebris(dt) {
     const d = DEBRIS[i], p = d.m.position; d.t += dt;
     d.vy -= 20 * dt; p.x += d.vx * dt; p.y += d.vy * dt; p.z += d.vz * dt;
     _q2.setFromEuler(_eul.set(d.wx * dt, d.wy * dt, d.wz * dt)); d.m.quaternion.multiply(_q2);
-    const gh = heightAt(p.x, p.z) + d.r;
+    const gh = heightAt(p.x, p.z, p.y) + d.r;
     if (p.y < gh) { p.y = gh; d.vy = Math.abs(d.vy) > 1.5 ? -d.vy * 0.3 : 0; d.vx *= 0.78; d.vz *= 0.78; d.wx *= 0.65; d.wy *= 0.65; d.wz *= 0.65; }
     if (d.t > 60 || (p.x - cx) ** 2 + (p.z - cz) ** 2 > 260 * 260) { scene.remove(d.m); if (d.own) d.m.geometry.dispose(); DEBRIS.splice(i, 1); }
   }
@@ -821,7 +821,7 @@ function vehicleEffects(v, dt) {
     if (Math.random() < 0.6) FX.smoke.emit(ex, v.y - 1.2, ez, rand(-0.8, 0.8), rand(-7, -4), rand(-0.8, 0.8), rand(0.25, 0.4), rand(0.4, 0.6), COL.jetGas, 0.45, 0, 3, 2.6, 4);
   }
   if (v.jetOn && Math.random() < 0.5) {   // close to the ground the blast kicks up a ring of dust
-    const gy = heightAt(v.x, v.z), agl = v.y - gy;
+    const gy = heightAt(v.x, v.z, v.y), agl = v.y - gy;
     if (agl < 6) { const a = rand(0, TAU), sp = rand(5, 9) * (1 - agl / 7); FX.smoke.emit(v.x + Math.cos(a) * 1.5, gy + 0.2, v.z + Math.sin(a) * 1.5, Math.cos(a) * sp, rand(0.3, 1), Math.sin(a) * sp, rand(0.6, 1.1), rand(0.6, 1), COL.dust, 0.4, -0.2, 1.4, 1.6, 4); }
   }
   if (v.boosting) for (const s of [1, -1]) { const ex = v.x + fx * (v.rear - 0.1) + fz * s * 0.4, ez = v.z + fz * (v.rear - 0.1) - fx * s * 0.4; FX.fire.emit(ex, v.y + 0.42, ez, -fx * 8 + rand(-0.5, 0.5), rand(-0.2, 0.4), -fz * 8 + rand(-0.5, 0.5), rand(0.08, 0.18), rand(0.25, 0.45), COL.nitro, 1, 0, 3, -0.5, 0); }
@@ -1123,7 +1123,7 @@ function randomLanePoint(cx, cz, minR, maxR, avoidView) {
 function spawnAI(kind, minR, maxR, avoidView) {
   const P = PF(); const pt = randomLanePoint(P.x, P.z, minR, maxR, avoidView); if (!pt) return null;
   const v = new Vehicle(kind === 'police' ? policeCfg() : randomTrafficCfg(), kind);
-  v.place(pt.x, pt.z, pt.h, kind === 'police' && wanted.stars ? 14 : 8);
+  v.place(pt.x, pt.z, pt.h, kind === 'police' && wanted.stars ? 14 : 8, laneY(pt.edge, pt.x, pt.z));
   aiInit(v, pt.edge, pt.from);
   if (kind === 'police') v.ai.cruise = 12;
   VEH.list.push(v); return v;
@@ -1190,7 +1190,7 @@ function heliDownUpdate(dt) {
   HELI.rotor.rotation.y += dt * 12; HELI.tail.rotation.x += dt * 6;
   FX.smoke.emit(HELI.x, HELI.y + 0.5, HELI.z, rand(-1, 1), rand(1, 3), rand(-1, 1), rand(2, 3.5), rand(1.2, 2), COL.dark, 0.6, -0.2, 0.4, 1.3, 4);
   FX.fire.emit(HELI.x, HELI.y, HELI.z, rand(-1, 1), rand(0.5, 2), rand(-1, 1), rand(0.3, 0.6), rand(0.6, 1.1), COL.fire, 1, -1, 0.8, 0.5, 4);
-  let gnd = heightAt(HELI.x, HELI.z); W.boxGrid.query(HELI.x - 1, HELI.z - 1, HELI.x + 1, HELI.z + 1, _bx); for (const b of _bx) if (HELI.x > b.x0 && HELI.x < b.x1 && HELI.z > b.z0 && HELI.z < b.z1) gnd = Math.max(gnd, b.h);
+  let gnd = heightAt(HELI.x, HELI.z, HELI.y); W.boxGrid.query(HELI.x - 1, HELI.z - 1, HELI.x + 1, HELI.z + 1, _bx); for (const b of _bx) if (HELI.x > b.x0 && HELI.x < b.x1 && HELI.z > b.z0 && HELI.z < b.z1) gnd = Math.max(gnd, b.h);
   if (HELI.y - 1 <= gnd) {
     HELI.down = false; HELI.active = false; scene.remove(HELI.obj, HELI.beam, HELI.spot); HELI.cool = GT + 45;
     explode(HELI.x, gnd + 1, HELI.z, 2.2, HELI.byPlayer ? 'hero' : null, null, false);
@@ -1215,7 +1215,7 @@ function updateHeli(dt) {
   HELI.rotor.rotation.y += dt * 28; HELI.tail.rotation.x += dt * 40;
   if (want && wanted.stars >= 4 && gunsOn()) { HELI.shootT = (HELI.shootT || 1.5) - dt; if (HELI.shootT <= 0) { HELI.shootT = rand(1.1, 2.1); copShoot(HELI.x, HELI.y - 1.6, HELI.z, false); } }
   if (want) {
-    const gx = P.x, gz = P.z, gy = heightAt(gx, gz);
+    const gx = P.x, gz = P.z, gy = heightAt(gx, gz, P.y);
     const bx = gx - HELI.x, by = gy - HELI.y, bz = gz - HELI.z, bl = Math.hypot(bx, by, bz);
     HELI.beam.position.set(HELI.x, HELI.y - 1, HELI.z); HELI.beam.scale.set(3, bl, 3); HELI.beam.material.opacity = TNOW().glow > 0.5 ? 0.06 : 0.025;
     _v1.set(-bx, -by, -bz).normalize(); HELI.beam.quaternion.setFromUnitVectors(UP, _v1);
