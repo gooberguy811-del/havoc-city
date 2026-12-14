@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     fs.writeFileSync(`${SP}/shots/${TAG}-${name}.png`, Buffer.from(url.split(',')[1], 'base64'));
   };
   await page.click('#playBtn');
-  await until(() => { const H = window.__havoc; return H.G && H.G.player; }, 60000);
+  await until(() => { const H = window.__havoc; return !!(H.G && H.G.player); }, 60000);
   await sleep(1500);
   await page.evaluate(() => {
     const H = window.__havoc; H.exitVehicle(); H.PSK.LOD_D = 1000;

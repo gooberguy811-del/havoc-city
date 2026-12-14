@@ -30,7 +30,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.reload(); await sleep(1500);
     await page.evaluate(() => { if (window.__havoc.SPAWN) window.__havoc.SPAWN.auto = true; });
     await page.click('#playBtn');
-    const ok1 = await until(() => { const H = window.__havoc; return H.G && H.G.player; }, 120000);
+    const ok1 = await until(() => { const H = window.__havoc; return !!(H.G && H.G.player); }, 120000);
     await page.evaluate(() => { const v = window.__havoc.G.player; window.__start = [v.x, v.z, v.h]; });
     return ok1;
   };

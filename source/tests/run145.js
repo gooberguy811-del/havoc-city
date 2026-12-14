@@ -35,8 +35,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const tb = await page.evaluate(() => {
     const H = window.__havoc, W = H.getW(), p = H.HERO.p; let best = null;
     for (const b of W.boxes) {
-      if (b.gone || b.y0 != null) continue;
+      if (b.gone) continue;
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, ht = b.h - H.heightAt(cx, cz), dist = Math.hypot(cx - p.x, cz - p.z);
+      if (b.y0 != null && b.y0 > H.heightAt(cx, cz) + 1) continue;   // an upper storey (on the hills every building has a bottom, below the ground)
       if (dist > 600 || ht < 32 || (best && dist > best.dist) || !H.roofSafe(cx, cz, b.h, 5)) continue;
       let ex = cx; while (H.roofHere(ex + 0.25, cz, b.h) && ex < cx + 80) ex += 0.25;   // the east edge, along this line
       let wx = cx; while (H.roofHere(wx - 0.25, cz, b.h) && wx > cx - 80) wx -= 0.25;   // and the west edge
@@ -96,8 +97,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   const low = await page.evaluate(() => {
     const H = window.__havoc, W = H.getW(), p = H.HERO.p; let best = null;
     for (const b of W.boxes) {
-      if (b.gone || b.y0 != null) continue;
+      if (b.gone) continue;
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, ht = b.h - H.heightAt(cx, cz), dist = Math.hypot(cx - p.x, cz - p.z);
+      if (b.y0 != null && b.y0 > H.heightAt(cx, cz) + 1) continue;   // an upper storey (on the hills every building has a bottom, below the ground)
       if (dist > 400 || ht < 14 || ht > 20 || (best && dist > best.dist) || !H.roofSafe(cx, cz, b.h, 1.5)) continue;
       let ex = cx; while (H.roofHere(ex + 0.25, cz, b.h) && ex < cx + 60) ex += 0.25;
       if (H.roofAt(ex + 2, cz, b.h) > H.heightAt(ex + 2, cz) + 0.5) continue;

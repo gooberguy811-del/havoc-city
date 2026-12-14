@@ -30,7 +30,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('bodies', JSON.stringify(info));
   ok(info.ok && info.cops === 2 && info.beach === 5 && info.hero >= 0, 'the bodies are made at start');
   await page.click('#playBtn');
-  ok(await until(() => { const H = window.__havoc; return H.G && H.G.player; }, 60000), 'the game starts');
+  ok(await until(() => { const H = window.__havoc; return !!(H.G && H.G.player); }, 60000), 'the game starts');
   // the texture of the player, as a picture
   const tex = await page.evaluate(() => {
     const H = window.__havoc, M = H.PSK.models[H.HUM.hero], rt = M.map.humRT, w = rt.width, px = new Uint8Array(w * w * 4);

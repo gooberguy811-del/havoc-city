@@ -18,7 +18,7 @@ const SKIN = ['#f1c9a5', '#e0ac85', '#c68863', '#a86f4c', '#8a5536', '#5e3a24'];
 const SHIRT = ['#d94848', '#3b6fd9', '#f2f2f2', '#2b2b2b', '#3fa66a', '#f0c23b', '#8e5bd6', '#e5793b', '#4fc1d9', '#c74d8a', '#6b7a8f', '#b9a27a', '#1f4f8a', '#a8323a'];
 const PANTS = ['#2a3550', '#1f1f22', '#5a4632', '#7a7f88', '#3d4a3a', '#c9b99a', '#334a6e'];
 const HAIR = ['#1b1410', '#3a2414', '#6b4423', '#c9a25a', '#8c8c8c', '#2b1d14', '#a0522d'];
-const RSTEP = 1 / 60, RGRAV = 15, PED_FALL_KILL = 19;   // m/s down on landing that a person doesn't get up from (a splat is SPLAT_V, 55s-splat.js)
+const RSTEP = 1 / 60, RGRAV = 15, PED_FALL_KILL = 19, PED_FALL_DROP = 12;   // m/s down on landing (or metres fallen) that a person doesn't get up from (a splat is SPLAT_V / SPLAT_DROP, 55s-splat.js)
 
 // rounded body parts: capsule limbs, a tapered torso, an oval head with a face, a hair cap
 function capsuleGeo(rBot, rTop, h, seg) {   // along y, centred; rBot at -y, rTop at +y
@@ -490,6 +490,7 @@ function ragTick(p, R) {
     move = Math.max(move, Math.abs(vx) + Math.abs(vy) + Math.abs(vz));
   }
   const vyHit = Math.min(P[1] - Q[1], P[4] - Q[4], P[25] - Q[25]) / RSTEP; let landY = null;   // head, neck or hips coming down this fast: a splat (55s-splat.js)
+  if (!(R.top >= P[25])) R.top = P[25];   // the highest the hips have been since they last came down on something: how far this fall is
   const cx = P[24], cz = P[26];
   W.boxGrid.query(cx - 2.5, cz - 2.5, cx + 2.5, cz + 2.5, _pb);
   for (let it = 0; it < 6; it++) {
@@ -519,8 +520,11 @@ function ragTick(p, R) {
       }
     }
   }
-  if (landY !== null && vyHit < -SPLAT_V && !R.splat) { splatLand(p, landY, -vyHit); if (!p.rag) return; }
-  else if (landY !== null && vyHit < -PED_FALL_KILL && !p.dead && !p.isHero && !p.remote) killPed(p, false);   // a long fall (about 12 m): they don't get up
+  // the air slows a tumbling body, so it's how far they fell that counts as well as how fast they hit (the same drop as the hero on foot)
+  const drop = landY !== null ? R.top - landY - 0.9 * p.scale : 0, hard = vyHit < -12;
+  if (landY !== null) R.top = P[25];
+  if (landY !== null && (vyHit < -SPLAT_V || (hard && drop > SPLAT_DROP)) && !R.splat) { splatLand(p, landY, Math.max(-vyHit, SPLAT_V)); if (!p.rag) return; }
+  else if (landY !== null && (vyHit < -PED_FALL_KILL || (hard && drop > PED_FALL_DROP)) && !p.dead && !p.isHero && !p.remote) killPed(p, false);   // a long fall: they don't get up
   // cars pushing the body
   for (const v of VEH.list) {
     const dx0 = cx - v.x, dz0 = cz - v.z; if (dx0 * dx0 + dz0 * dz0 > 36) continue;

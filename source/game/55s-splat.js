@@ -4,6 +4,7 @@
 //  The hero on foot (55-hero.js) and any ragdoll, the hero's or a pedestrian's (ragTick in 50-peds.js), come here.
 // =====================================================================
 const SPLAT_V = 27;   // m/s straight down at impact, about a 23 m drop on foot: any faster is a splat, not a hard landing
+const SPLAT_DROP = SPLAT_V * SPLAT_V / 32;   // that drop in metres (the hero falls at 16 m/s²): a tumbling body that falls further splats too, though the air has slowed it
 // where each skeleton point goes when the body lies flat: [across, along] in metres from the hips, arms and legs spread
 const SPLAT_LAY = (() => {
   const L = []; L[0] = [0, 0.74]; L[1] = [0, 0.54]; L[2] = [0.21, 0.49]; L[3] = [-0.21, 0.49]; L[8] = [0, 0]; L[9] = [0.1, -0.02]; L[10] = [-0.1, -0.02];

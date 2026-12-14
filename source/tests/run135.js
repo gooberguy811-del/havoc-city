@@ -89,7 +89,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const pg = await page.evaluate(() => { const H = window.__havoc, L = H.getW().gateLiners || [], g = L[L.length - 1]; if (!g) return { n: 0 };
     const D = g.def, p = H.HERO.p, fx = Math.sin(g.yaw), fz = Math.cos(g.yaw), f = D.cockZ - 3, s = D.fusR + 1.4;
     p.x = g.x + fx * f + fz * s; p.z = g.z + fz * f - fx * s; p.y = H.heightAt(p.x, p.z); return { n: L.length, x: g.x, z: g.z }; });
-  await sleep(600); await page.keyboard.press('KeyF'); await sleep(800);
+  await until(() => !!window.__havoc.nearPlane(), 5000); await sleep(200);   // the terminal streams in round you first
+  await page.keyboard.press('KeyF'); await sleep(800);
   const pf = await page.evaluate(() => { const H = window.__havoc, pl = H.G.plane; return pl ? pl.type : null; });
   ok(pg.n >= 10 && pf === 'liner', `Perth: ${pg.n} gate airliners, and F boards one at a terminal (${pf})`);
   if (pf) await still('perth-gate', [pg.x + 50, 25, pg.z + 50], [pg.x, 3, pg.z], 50);
