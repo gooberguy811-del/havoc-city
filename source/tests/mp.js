@@ -141,14 +141,19 @@ async function together(A, B, profiles = false) {
     else note(`${P.nick} (no debug hooks): name tag shown on screen: ${await waitFor(P, () => [...document.querySelectorAll('#tags .ntag')].some(t => !t.hidden), 8000)}`);
   }
 }
-async function drive(P, ms) { await P.bringToFront(); await P.keyboard.down('KeyW'); await sleep(ms); await P.keyboard.up('KeyW'); }
+// hold W for at least 3 s, and (where it can be measured) until the car has really gone 5 m: a slow test machine runs the game at a few frames a second
+async function drive(P, gone) {
+  await P.bringToFront(); await P.keyboard.down('KeyW'); const t0 = Date.now();
+  while (Date.now() - t0 < 12000) { await sleep(500); const t = Date.now() - t0; if (t < 3000) continue; if (gone ? (await gone()) > 5 : t >= 6000) break; }
+  await P.keyboard.up('KeyW');
+}
 async function movement(A, B) {
   // A drives off; B's copy of A follows it there (measured from whichever side has the debug hooks)
   const copy = () => B.evaluate(n => { const N = [...window.__havoc.NET.players.values()].find(N => N.name === n) || [...window.__havoc.NET.players.values()][0]; return N ? { x: N.x, z: N.z, av: !!N.av } : null; }, A.nick);
   const real = () => A.evaluate(() => { const s = window.__havoc.netState(); return { x: s.x, z: s.z }; });
   const before = B.dbg ? await copy() : null, r0 = A.dbg ? await real() : null;
   if (before && r0) note(`before: ${B.nick}'s copy of ${A.nick} is ${Math.hypot(before.x - r0.x, before.z - r0.z).toFixed(1)} m from the real one`);
-  await drive(A, 3000);
+  await drive(A, A.dbg && r0 ? async () => { const r = await real(); return Math.hypot(r.x - r0.x, r.z - r0.z); } : null);
   if (!B.dbg || !before) { await sleep(3000); return note(`${B.nick} has no debug hooks: movement not measured from its side`); }
   // the car coasts to a stop; the copy has to end up where A really is
   let now = null, off = null, t0 = Date.now();
