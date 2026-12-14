@@ -320,6 +320,20 @@ function terKindTex(W) {
       }
     }
   }
+  // the sand runs down to the sea: where the map's beach and its coastline don't quite meet, the low strip between is sand, not lawn
+  const shore = [];
+  for (const g of W.osm.G) {
+    if (g.k !== 3) continue;
+    const i0 = Math.max(2, Math.floor((g.x0 - ox) / r) - 2), i1 = Math.min(w - 3, Math.ceil((g.x1 - ox) / r) + 2), j0 = Math.max(2, Math.floor((g.z0 - oz) / r) - 2), j1 = Math.min(h - 3, Math.ceil((g.z1 - oz) / r) + 2);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const o = j * w + i; if (a[o] >= 3) continue;
+      const x = ox + (i + 0.5) * r, z = oz + (j + 0.5) * r, y = terH(x, z); if (y > 2.5 || y < -1) continue;
+      let sand = false, wet = false;
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (a[o + dj * w + di] === 3) sand = true; if (!wet && terH(x + di * r, z + dj * r) < -0.8) wet = true; }
+      if (sand && wet) shore.push(o);
+    }
+  }
+  for (const o of shore) a[o] = 3;
   const t = new THREE.DataTexture(a, w, h, THREE.LuminanceFormat, THREE.UnsignedByteType);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
   return { t, ox, oz, w, h };
