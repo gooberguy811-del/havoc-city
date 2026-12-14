@@ -1,5 +1,5 @@
 # Builds the 1:1 Perth game data from the parsed OpenStreetMap extract.
-# usage: python3 -I build.py perth.pkl perth-data.js(traced, for traffic colours) outdir
+# usage: python3 -I build.py perth.pkl ../../game/35d-perth-data.js (traced, for traffic colours) outdir
 import sys, pickle, math, re, json, collections, struct, zlib, base64
 from array import array
 
@@ -78,7 +78,7 @@ CLS = {'motorway': 5, 'motorway_link': 5, 'trunk': 4, 'trunk_link': 4, 'primary'
 rw = []
 for wid, (refs, tg) in ways.items():
     c = CLS.get(tg.get('highway'))
-    if c is None or tg.get('area') == 'yes' or tg.get('tunnel') in ('yes', 'building_passage') or tg.get('covered') == 'yes': continue
+    if c is None or tg.get('area') == 'yes' or tg.get('tunnel') == 'building_passage' or tg.get('covered') == 'yes': continue
     if tg.get('access') in ('no',) or tg.get('motor_vehicle') == 'no': continue
     ow = tg.get('oneway'); one = 1 if ow in ('yes', '1', 'true') else -1 if ow == '-1' else 0
     if one == 0 and (tg.get('highway') in ('motorway',) or tg.get('junction') in ('roundabout', 'circular')): one = 1
@@ -86,7 +86,10 @@ for wid, (refs, tg) in ways.items():
     r = [n for n in refs if n in NODE]
     if len(r) < 2: continue
     if one == -1: r = r[::-1]; one = 1
-    rw.append({'id': wid, 'refs': r, 'cls': c, 'one': one, 'bridge': tg.get('bridge') not in (None, 'no'), 'name': tg.get('name') or tg.get('ref') or '', 'ref': tg.get('ref', '')})
+    br, tun = tg.get('bridge') not in (None, 'no'), tg.get('tunnel') == 'yes'
+    try: layer = max(-5, min(5, int(float(tg.get('layer', '')))))
+    except ValueError: layer = 1 if br else -1 if tun else 0
+    rw.append({'id': wid, 'refs': r, 'cls': c, 'one': one, 'bridge': br, 'name': tg.get('name') or tg.get('ref') or '', 'ref': tg.get('ref', ''), 'layer': layer, 'tun': tun})
 use = collections.Counter()
 for w in rw:
     for n in set(w['refs']): use[n] += 1
@@ -115,7 +118,7 @@ for w in rw:
         for q in out[1:-1]: syn += 1; ids.append(gnode(('s', syn), q))
         ids.append(gnode(seg[-1], out[-1]))
         for u, v in zip(ids, ids[1:]):
-            if u != v: GE.append([u, v, w['cls'], w['one'], w['bridge'], w['name'], w['ref']])
+            if u != v: GE.append([u, v, w['cls'], w['one'], w['bridge'], w['name'], w['ref'], (w['layer'], w['tun'])])
 print('road graph', len(GN), 'nodes', len(GE), 'edges (raw)')
 # merge nodes closer than 3 m along an edge (tiny stubs make messy junctions)
 par = list(range(len(GN)))
@@ -129,7 +132,8 @@ groups = collections.defaultdict(list)
 for i in range(len(GN)): groups[f(i)].append(i)
 pos = {r: (sum(GN[i][0] for i in g) / len(g), sum(GN[i][1] for i in g) / len(g)) for r, g in groups.items()}
 E2 = {}
-for a, b, c, one, br, nm, ref in GE:
+EX2 = {}   # (layer, tunnel) of each edge, kept beside it so the edge records stay as they were
+for a, b, c, one, br, nm, ref, lt in GE:
     a, b = f(a), f(b)
     if a == b: continue
     k = (min(a, b), max(a, b))
@@ -138,7 +142,7 @@ for a, b, c, one, br, nm, ref in GE:
         if c > o[2]: o[2] = c; o[5] = nm or o[5]
         if o[3] and (o[0], o[1]) != (a, b): o[3] = 0   # one-way both ways = two-way
         continue
-    E2[k] = [a, b, c, one, br, nm, ref]
+    E2[k] = [a, b, c, one, br, nm, ref]; EX2[k] = lt
 # keep the network you can drive around: the biggest connected part
 adj = collections.defaultdict(list)
 for k, e in E2.items(): adj[e[0]].append(e[1]); adj[e[1]].append(e[0])
@@ -155,6 +159,7 @@ keepn = set(best)
 # only what's inside the map (plus a little)
 keepn = {n for n in keepn if inb(*pos[n], 30)}
 edges = [e for e in E2.values() if e[0] in keepn and e[1] in keepn]
+edge_x = [EX2[(min(e[0], e[1]), max(e[0], e[1]))] for e in edges]
 # strongly connected for one-ways? drop dead-end one-way stubs that can't be left (traffic would get stuck)
 deg = collections.Counter()
 for e in edges: deg[e[0]] += 1; deg[e[1]] += 1
@@ -499,6 +504,6 @@ for wid, (refs, tg) in ways.items():
     cx, cz = centroid(P[:-1]); A = abs(area(P[:-1]))
     poi(k, (tg.get('name') or tg.get('ref') or '') if k in NAMED else '', cx, cz, {'a': round(A)})
 print('trees', len(TREES), 'places', len(PLACES), 'poi', collections.Counter(p['k'] for p in POI))
-pickle.dump({'fit': (s, th, tx, tz), 'bounds': (X0, X1, Z0, Z1), 'origin': (LAT0, LON0, MLAT, MLON), 'nodes': NODES, 'edges': EDGES, 'bl': BL, 'water': (WATER_RLE, MW, MH, RES), 'ground': G2, 'trees': TREES, 'places': PLACES, 'poi': POI}, open(OUT + '/built.pkl', 'wb'), protocol=4)
+pickle.dump({'fit': (s, th, tx, tz), 'bounds': (X0, X1, Z0, Z1), 'origin': (LAT0, LON0, MLAT, MLON), 'nodes': NODES, 'edges': EDGES, 'bl': BL, 'edge_x': edge_x, 'water': (WATER_RLE, MW, MH, RES), 'ground': G2, 'trees': TREES, 'places': PLACES, 'poi': POI}, open(OUT + '/built.pkl', 'wb'), protocol=4)
 np.save(OUT + '/watermask.npy', mask)
 print('saved')

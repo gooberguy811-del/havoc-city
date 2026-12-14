@@ -1,5 +1,5 @@
 {
-  "about": "Every input the Perth map builder reads. Check a download with: sha256sum <file>. Nothing here is committed except the traced map, which is already part of the game.",
+  "about": "Every input the Perth map builder reads. Check a download with: sha256sum <file>. Nothing downloaded is committed; the traced map is already part of the game.",
   "inputs": [
     {
       "name": "OpenStreetMap extract of Perth",
@@ -20,6 +20,15 @@
       "licence": "traced for this game from a picture supplied by the player (see README: open question)",
       "sha256": "d86d5f76e3d9ab59c453a11748c59434f064618b84a5160876d8edb4e521d3bc",
       "note": "Only used for how busy each road is (traffic levels 0-3). Nothing else in the map comes from it."
+    },
+    {
+      "name": "Terrain Tiles (Terrarium PNG heights)",
+      "file": "15_<x>_<y>.png, 513 tiles: zoom 15, x 26917..26943, y 19445..19463",
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/15/<x>/<y>.png",
+      "downloaded": "2026-12-08",
+      "licence": "Terrain Tiles on AWS Open Data (Mapzen). Around Perth the heights come from Geoscience Australia's 5 m LiDAR DEM, (c) Commonwealth of Australia (Geoscience Australia), CC BY 4.0, with SRTM (USGS/NASA, public domain) where that has gaps.",
+      "sha256": "see terrain-tiles.sha256 (one line per tile; sha256 of that list: e65110e9d4687e2b570c98d7eee27b257808786d67748cab0cb50a8114759abc)",
+      "note": "About 30 MB in all, so not committed. The 38 tiles that share one hash are open sea. Not used: Copernicus GLO-30, FABDEM, Landgate's 2021-22 Perth LiDAR, or anything from Google Maps."
     }
   ]
 }

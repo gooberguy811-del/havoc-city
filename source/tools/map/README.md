@@ -1,7 +1,8 @@
 # Perth map builder
 
 These scripts make `source/game/35o-perth-osm-data.js` (`PERTH_OSM`), the data behind the 1:1 Perth map:
-roads, real building outlines, filler houses, water, parks and other ground, trees, suburb names and points of interest.
+roads (with their bridges and tunnels), real building outlines, filler houses, water, parks and other ground, trees,
+suburb names, points of interest and, since version 2, the lie of the land.
 
 They need Python 3 with numpy and Pillow (tested with Python 3.13, numpy 2.5, Pillow 12.3).
 Run every script with `python3 -I` so nothing is imported from the current folder, and keep downloads in their own folder.
@@ -9,7 +10,9 @@ Run every script with `python3 -I` so nothing is imported from the current folde
 ## Inputs
 
 Every input, with its URL, download date, licence and sha256, is pinned in [`inputs.json`](inputs.json).
-Nothing downloaded is committed: the OpenStreetMap extract is 88 MB.
+Nothing downloaded is committed: the OpenStreetMap extract is 88 MB and the height tiles about 30 MB.
+The height tiles' checksums are in [`terrain-tiles.sha256`](terrain-tiles.sha256): put the tiles in one folder,
+named `15_<x>_<y>.png`, and check them with `sha256sum -c terrain-tiles.sha256`.
 
 ## Running it
 
@@ -18,6 +21,7 @@ mkdir -p out
 python3 -I parse.py Perth.osm.gz out/perth.pkl
 python3 -I build.py out/perth.pkl ../../game/35d-perth-data.js out
 python3 -I fill.py out out/perth.pkl
+python3 -I terrain.py out tiles 2.4
 python3 -I encode.py out ../../game/35o-perth-osm-data.js
 python3 -I landmarks.py out/perth.pkl out
 ```
@@ -27,11 +31,49 @@ python3 -I landmarks.py out/perth.pkl out
 | `parse.py` | the OSM XML extract | `perth.pkl`: nodes, ways and relations near Perth | about 35 s |
 | `build.py` | `perth.pkl`, the traced map | `built.pkl` (roads, buildings, ground, trees, names, points of interest), `watermask.npy` | about 15 s |
 | `fill.py` | `built.pkl`, `perth.pkl` | `fill.pkl`: houses along streets OpenStreetMap hasn't mapped | about 15 s |
-| `encode.py` | `built.pkl`, `fill.pkl` | the game file: one deflate stream of varints, base64 | a few s |
+| `terrain.py` | `built.pkl`, `watermask.npy`, the height tiles | `terrain.pkl`: the ground on a 10 m grid, every road's heights | about 2.5 min |
+| `encode.py` | `built.pkl`, `fill.pkl`, `terrain.pkl` if there is one | the game file: one deflate stream of varints, base64 | a few s |
 | `landmarks.py` | `perth.pkl`, `built.pkl` | a pass or fail: five landmarks within 150 m of their published coordinates | a few s |
 
 Helpers: `preview.py built.pkl out.png [scale] [x0,z0,x1,z1]` draws a picture of the map, `find.py perth.pkl regex` lists
 named features, and `stats.py extract.osm.gz S W N E` counts what an extract holds inside a box.
+
+Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
+
+## Terrain (version 2)
+
+`terrain.py` turns the heights into ground the game can drive on:
+
+- **Heights.** Zoom-15 Terrain Tiles (about 4.8 m a pixel here), which around Perth come from Geoscience Australia's 5 m
+  LiDAR DEM. They are sampled onto a 10 m grid, smoothed, and multiplied by 2.4 (the last argument) so the city's real
+  hills (Kings Park, Mt Lawley, the coastal dunes) read as hills from a car. Water stays exactly where the water mask
+  puts it, at -2.5 m. The grid runs east under the start of the hand-made Darling Scarp (`35h-hills.js`) so the two
+  blend; the scarp itself is not replaced.
+- **Holes.** Pixels with no data, or absurd values, are filled from their neighbours. On the 2026-12-08 tiles that was
+  1,187 pixels; the larger areas are listed below (8-pixel blocks, the nearest named place):
+
+  | Pixels | Area | x | z | Near |
+  | --- | --- | --- | --- | --- |
+  | 58 | about 232 m² | -2788..-2723 | 5991..6120 | Dalkeith |
+  | 57 | about 228 m² | -840..-678 | 792..1018 | Perth City |
+  | 48 | about 192 m² | 6333..6431 | -2244..-2180 | Ascot |
+  | 21 | about 84 m² | -10058..-9993 | -8288..-8256 | Trigg |
+  | 12 | about 48 m² | -3826..-3794 | 4086..4119 | Nedlands |
+  | 3–6 | under 25 m² each | | | West Perth, East Perth, Perth City, Crawley, Dalkeith, Scarborough |
+
+  The rest (519 areas in all) are one or two pixels. South Perth and Como had none on these tiles.
+- **Roofs.** In places the tiles see roofs rather than the ground (SRTM, where there's no LiDAR), and 2.4x would turn
+  an airport terminal or a CBD tower block into a hill. Every building of 1,500 m² or more is cut out of the heights
+  (with 15 m round it) and filled from the ground round it, like a hole. Of 2,477 such buildings, 174 came down more
+  than 3 m (real metres, before the 2.4x); the biggest were in the CBD (up to 21 m, Central Park 15 m), QEII Medical
+  Centre (15 m), Crown (12 m) and Perth Airport's terminals.
+- **Roads.** Every road gets its own smooth height profile: it follows the ground, keeps to a grade limit for its class,
+  and where OpenStreetMap says one road is a bridge (`bridge=*`, with `layer`) or a tunnel (`tunnel=yes`) it stays at
+  least 7 m (surface to surface) above or below whatever it crosses. Then the ground is cut and filled to meet the roads.
+  Roads on different layers only join where OpenStreetMap joins them, so traffic and the GPS never jump between a
+  bridge and the road under it.
+- **Output.** The ground in 0.1 m steps (each predicted from its neighbours) and every road node's and edge's heights.
+  Version 2 is 3,978,281 bytes deflated (a 5,318,573-byte JS file).
 
 ## Projection
 
@@ -41,8 +83,9 @@ traffic map onto the real roads. The map covers x -10683..12006 and z -9125..584
 
 ## Checked
 
-With the inputs in `inputs.json`, these scripts rebuild today's `35o-perth-osm-data.js` byte for byte
-(3,122,928 bytes, md5 `2bca8be51c573a1d606c218d5e1a8685`), and `landmarks.py` passes:
+Version 1 (no heights, no tunnels) was rebuilt byte for byte from the inputs in `inputs.json` when the builder was
+added (3,122,928 bytes, md5 `2bca8be51c573a1d606c218d5e1a8685`). Version 2 now rebuilds byte for byte too
+(5,318,573 bytes, md5 `1a247d9e74c8ba76877ccd97db6ff37b`), and `landmarks.py` passes:
 
 | Landmark | From OSM (x, z) | Published (x, z) | Off by |
 | --- | --- | --- | --- |
@@ -63,3 +106,5 @@ If that picture came from Google Maps, it should go: the plan for the map says n
 ## Credits
 
 Map data (c) OpenStreetMap contributors, available under the Open Database Licence (ODbL 1.0).
+Heights: Terrain Tiles (Mapzen, on AWS Open Data), from Geoscience Australia's 5 m LiDAR DEM,
+(c) Commonwealth of Australia (Geoscience Australia), CC BY 4.0; and SRTM (USGS/NASA).

@@ -1,5 +1,5 @@
 # Houses for the streets OpenStreetMap hasn't mapped yet: lots along residential streets wherever nothing is there.
-# usage: python3 -I fill.py osmout
+# usage: python3 -I fill.py osmout perth.pkl
 import sys, pickle, math, random, numpy as np
 from PIL import Image, ImageDraw
 OUT = sys.argv[1]
@@ -9,7 +9,8 @@ W2, H2 = int((X1 - X0) / R) + 1, int((Z1 - Z0) / R) + 1
 img = Image.new('L', (W2, H2), 0); g = ImageDraw.Draw(img)
 def P(x, z): return ((x - X0) / R, (z - Z0) / R)
 N = d['nodes']; HW = 6
-for e in d['edges']:
+for ei, e in enumerate(d['edges']):
+    if 'edge_x' in d and d['edge_x'][ei][1]: continue   # tunnels are under the houses, not in their way
     a, b, c = e[0], e[1], e[2]
     w = (HW + 2.5) * 2 / R if c < 4 else (HW + 6) * 2 / R
     g.line([P(*N[a]), P(*N[b])], fill=255, width=int(round(w)))

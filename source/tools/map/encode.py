@@ -3,6 +3,9 @@
 import sys, pickle, json, math, zlib, base64, collections, random
 OUT = sys.argv[1]; dst = sys.argv[2]
 d = pickle.load(open(OUT + '/built.pkl', 'rb')); fill = pickle.load(open(OUT + '/fill.pkl', 'rb'))
+import os
+TER = pickle.load(open(OUT + '/terrain.pkl', 'rb')) if os.path.exists(OUT + '/terrain.pkl') else None   # v2: the ground's heights
+VER = 2 if TER else 1
 X0, X1, Z0, Z1 = d['bounds']
 buf = bytearray()
 def u(v):
@@ -82,13 +85,39 @@ for p in P_:
     u(KINDS.index(p['k'])); X, Z = q(p['x'], 2), q(p['z'], 2); zz(X - px); zz(Z - pz); px, pz = X, Z; u(min(65535, int(p.get('a', 0))))
     pnames.append(p['n'])
 mark('poi', st)
+if TER:
+    import numpy as np
+    # --- v2: each road's level (layer, tunnel), every node's height and the heights along each edge (0.1 m)
+    st = len(buf)
+    for layer, tun in d['edge_x']: u((layer + 5) | (int(tun) << 4))
+    NY = TER['node_y']; prev = 0
+    for v in NY: q_ = q(float(v), 10); zz(q_ - prev); prev = q_
+    for e, ys in zip(E, TER['edge_y']):
+        ya, yb = float(NY[e[0]]), float(NY[e[1]]); n = len(ys) + 1; u(len(ys))
+        for k, v in enumerate(ys): zz(q(v - (ya + (yb - ya) * (k + 1) / n), 10))
+    mark('levels', st)
+    # --- v2: the ground, 0.1 m steps on the grid, each predicted from its left, upper and upper-left neighbours
+    st = len(buf); Hq = np.round(TER['H'].astype(np.float64) * 10).astype(np.int64)
+    a = np.zeros_like(Hq); a[:, 1:] = Hq[:, :-1]; b = np.zeros_like(Hq); b[1:, :] = Hq[:-1, :]; c = np.zeros_like(Hq); c[1:, 1:] = Hq[:-1, :-1]
+    pred = a + b - c; pred[0, :] = a[0, :]; pred[1:, 0] = b[1:, 0]
+    r = (Hq - pred).ravel(); zr = ((r << 1) ^ (r >> 63)).astype(np.uint64)
+    small = zr < 128
+    if small.all(): buf.extend(zr.astype(np.uint8).tobytes())
+    else:
+        for v in zr.tolist(): u(v)
+    mark('ground heights', st)
 raw = bytes(buf); comp = zlib.compress(raw, 9)[2:-4]   # raw deflate
 s_, th, tx, tz = d['fit']
-meta = {'v': 1, 'bounds': [X0, X1, Z0, Z1], 'origin': list(d['origin']), 'fit': [round(s_, 5), round(th, 6), round(tx, 2), round(tz, 2)], 'tile': T,
+meta = {'v': VER, 'bounds': [X0, X1, Z0, Z1], 'origin': list(d['origin']), 'fit': [round(s_, 5), round(th, 6), round(tx, 2), round(tz, 2)], 'tile': T,
         'places': [[n, round(x), round(z), k] for n, x, z, k in d['places']], 'poiKinds': KINDS, 'poiNames': {i: n for i, n in enumerate(pnames) if n},
         'marks': marks, 'tall': tall}
-js = ('// Perth, 1:1, from OpenStreetMap (c) OpenStreetMap contributors, ODbL 1.0 - openstreetmap.org/copyright\n'
-      '// built by source/tools/osm (see source/README.md): roads, buildings, water, parks, trees, places\n'
+if TER: meta['ter'] = {'s': TER['S'], 'x0': TER['x0'], 'z0': TER['z0'], 'nx': TER['nx'], 'nz': TER['nz'], 'exag': TER['exag'], 'sep': TER['sep']}
+head = ('// Perth, 1:1, from OpenStreetMap (c) OpenStreetMap contributors, ODbL 1.0 - openstreetmap.org/copyright\n'
+        '// built by source/tools/osm (see source/README.md): roads, buildings, water, parks, trees, places\n') if not TER else (
+        '// Perth, 1:1, from OpenStreetMap (c) OpenStreetMap contributors, ODbL 1.0 - openstreetmap.org/copyright\n'
+        '// Heights: Terrain Tiles (Mapzen / AWS Open Data), from Geoscience Australia\'s 5 m LiDAR DEM (c) Commonwealth of Australia, CC BY 4.0, and SRTM\n'
+        '// built by source/tools/map (see its README): roads, bridges, tunnels, buildings, water, parks, trees, places, the lie of the land\n')
+js = (head +
       'const PERTH_OSM = ' + json.dumps(meta, separators=(',', ':'), ensure_ascii=False) + ';\n'
       'PERTH_OSM.bin = "' + base64.b64encode(comp).decode() + '";\n')
 open(dst, 'w').write(js)
