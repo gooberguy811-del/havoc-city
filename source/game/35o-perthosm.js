@@ -371,12 +371,10 @@ function osmAcc(T) {
   };
 }
 const OSM_GROUND = { 1: ['grass', 0.004], 2: ['grass', 0.004], 3: ['sand', 0.006], 4: ['grass', 0.0045], 5: ['grass', 0.005], 6: ['lot', 0.007], 7: ['lot', 0.0065], 8: ['grass', 0.004], 9: ['dirt', 0.006], 10: ['dirt', 0.003] };
-function osmGroundMeshes(W, L, add) {
-  const hw = W.hw, A = osmAcc(W.big.tile), N = W.nodes, E = W.edges, t3 = A.t3;
-  // heights: on the real ground every road has its own (35r-relief.js); otherwise everything is flat at 0
-  const TR = !!W.ter, D = W.osm, hn = HILL.nh, yN = id => !TR ? 0 : id < D.nn ? D.ny[id] : hn ? hn[id] : 0;
-  const yE = (e, s) => !TR ? 0 : e.id < D.ne ? terEdgeY(e.id, s) : e.hill && hn ? hn[e.a] + (hn[e.b] - hn[e.a]) * clamp(s / e.len, 0, 1) : 0;
-  const yFrom = (e, nd, t) => yE(e, e.a === nd.id ? t : e.len - t);   // t metres out from node nd along e
+// where each road's strip stops short of its ends: mitred at bends, cut back round a junction (or a hairpin) whose
+// middle a patch fills. Worked out once (the relief needs the junctions before anything stands on them).
+function osmCaps(W) {
+  const hw = W.hw, N = W.nodes, E = W.edges;
   // per edge, how far short of each end its strip stops, on its left (+) and right (-) edge
   const trim = new Float32Array(E.length * 4);   // [a+, a-, b+, b-]
   const caps = new Float32Array(N.length), patch = new Uint8Array(N.length);
@@ -404,6 +402,26 @@ function osmGroundMeshes(W, L, add) {
     cap = Math.min(cap, hw * 3.2); caps[nd.id] = cap; patch[nd.id] = 1; nd.cap = cap;
     for (const d of D) for (const s of [1, -1]) setTrim(d.e, nd, -d.dz * s, d.dx * s, cap);
   }
+  return W.jc = { trim, caps, patch };
+}
+function osmGroundMeshes(W, L, add) {
+  const hw = W.hw, A = osmAcc(W.big.tile), N = W.nodes, E = W.edges, t3 = A.t3;
+  // heights: on the real ground every road has its own (35r-relief.js); otherwise everything is flat at 0
+  const TR = !!W.ter, D = W.osm, hn = HILL.nh, yN = id => !TR ? 0 : id < D.nn ? D.ny[id] : hn ? hn[id] : 0;
+  const yE = (e, s) => !TR ? 0 : e.id < D.ne ? terEdgeY(e.id, s) : e.hill && hn ? hn[e.a] + (hn[e.b] - hn[e.a]) * clamp(s / e.len, 0, 1) : 0;
+  const yFrom = (e, nd, t) => yE(e, e.a === nd.id ? t : e.len - t);   // t metres out from node nd along e
+  const { trim, caps, patch } = W.jc && W.jc.trim.length === E.length * 4 ? W.jc : osmCaps(W), nrm = e => { const a = N[e.a], b = N[e.b]; return [(b.x - a.x) / e.len, (b.z - a.z) / e.len]; };
+  // the paved surface: road e's own height s along it, eased onto a junction's surface near one (35r-relief.js)
+  const JS = TR && TER.J, yS = (e, s, x, z) => JS && e.id < D.ne ? terSurf(e.id, x, z, yE(e, s)) : yE(e, s);
+  // the rungs of a strip from s0 to s1 along e: every 8 m, closer where it eases onto a junction that isn't flat
+  const rungs = (e, s0, s1) => {
+    if (!TR) return [s0, s1];
+    const ja = JS ? TER.jAt[e.a] : -1, jb = JS ? TER.jAt[e.b] : -1, A = ja >= 0 ? TER.J[ja] : null, B = jb >= 0 ? TER.J[jb] : null, out = [s0];
+    for (let s = s0; s < s1 - 1e-3;) { let st = 8; if (A && s < A.rout) st = Math.min(st, A.step); if (B && s > e.len - B.rout - 8) st = Math.min(st, B.step); s = Math.min(s1, s + st); if (s1 - s < 0.3) s = s1; out.push(s); }
+    return out;
+  };
+  // a kerb or a road's edge drops this far: to the ground beside it where that's lower (no footpath in mid-air)
+  const drop = (x, y, z, d) => TR ? Math.min(12, Math.max(d, y - terH(x, z) + 0.15)) : d;
   // road strips, in pieces short enough to follow the road's rise and fall
   for (const e of E) {
     if (e.hill) continue;
@@ -411,16 +429,18 @@ function osmGroundMeshes(W, L, add) {
     let ap = trim[o], am = trim[o + 1], bp = trim[o + 2], bm = trim[o + 3];
     const room = e.len - 0.2;
     if (ap + bp > room) { const f = room / (ap + bp); ap *= f; bp *= f; } if (am + bm > room) { const f = room / (am + bm); am *= f; bm *= f; }
-    const lift = 0.01 + (e.id % 3) * 0.002, B = A.get('road', (a.x + b.x) / 2, (a.z + b.z) / 2), n = TR ? Math.max(1, Math.ceil((e.len - Math.min(ap, am) - Math.min(bp, bm)) / 8)) : 1;
+    const lift = 0.01 + (e.id % 3) * 0.002, B = A.get('road', (a.x + b.x) / 2, (a.z + b.z) / 2);
     const skirt = TR && !e.tk && (e.cls >= 4 || e.len < 8), Sk = skirt ? A.get('asph', (a.x + b.x) / 2, (a.z + b.z) / 2) : null;
+    const c0 = Math.min(ap, am), c1 = e.len - Math.min(bp, bm), F = rungs(e, c0, c1);
     let pL = null, pR = null;
-    for (let k = 0; k <= n; k++) {
-      const f = k / n, sl = ap + (e.len - bp - ap) * f, sr = am + (e.len - bm - am) * f;
-      const Lp = [a.x + ux * sl + nx * hw, yE(e, sl) + lift, a.z + uz * sl + nz * hw, 1, sl / 8], Rp = [a.x + ux * sr - nx * hw, yE(e, sr) + lift, a.z + uz * sr - nz * hw, 0, sr / 8];
+    for (let k = 0; k < F.length; k++) {
+      const f = c1 > c0 ? (F[k] - c0) / (c1 - c0) : k ? 1 : 0, sl = ap + (e.len - bp - ap) * f, sr = am + (e.len - bm - am) * f;
+      const lx = a.x + ux * sl + nx * hw, lz = a.z + uz * sl + nz * hw, rx = a.x + ux * sr - nx * hw, rz = a.z + uz * sr - nz * hw;
+      const Lp = [lx, yS(e, sl, lx, lz) + lift, lz, 1, sl / 8], Rp = [rx, yS(e, sr, rx, rz) + lift, rz, 0, sr / 8];
       if (k) {
         t3(B, pR, pL, Lp); t3(B, pR, Lp, Rp);
         if (skirt) {   // no footpath: the edge of the road drops to the ground beside it
-          const dn = q => [q[0], q[1] - 0.7, q[2], q[3], q[4] + 0.09];
+          const dn = q => [q[0], q[1] - drop(q[0], q[1], q[2], 0.7), q[2], q[3], q[4] + 0.09];
           t3(Sk, pL, dn(pL), Lp, true); t3(Sk, Lp, dn(pL), dn(Lp), true); t3(Sk, pR, Rp, dn(pR), true); t3(Sk, Rp, dn(Rp), dn(pR), true);
         }
       }
@@ -433,8 +453,26 @@ function osmGroundMeshes(W, L, add) {
     const cap = caps[nd.id], pts = [], y0 = yN(nd.id);
     for (const id of nd.edges) { const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1, ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, t = Math.min(cap, l), px = -uz * hw, pz = ux * hw, yt = e.hill ? y0 : yFrom(e, nd, t); pts.push([nd.x + ux * t + px, nd.z + uz * t + pz, yt], [nd.x + ux * t - px, nd.z + uz * t - pz, yt], [nd.x + px, nd.z + pz, y0], [nd.x - px, nd.z - pz, y0]); }
     const H = hull2(pts); if (H.length < 3) continue;
-    const B = A.get('asph', nd.x, nd.z), v = q => [q[0], q[2] + 0.015, q[1], q[0] / 16, q[1] / 16];
-    for (let i = 1; i + 1 < H.length; i++) t3(B, v(H[0]), v(H[i]), v(H[i + 1]));
+    const B = A.get('asph', nd.x, nd.z), ji = JS ? TER.jAt[nd.id] : -1;
+    if (ji === undefined || ji < 0) {   // flat, or no surface: a fan across the hull
+      const v = q => [q[0], q[2] + 0.015, q[1], q[0] / 16, q[1] / 16];
+      for (let i = 1; i + 1 < H.length; i++) t3(B, v(H[0]), v(H[i]), v(H[i + 1]));
+      continue;
+    }
+    // on the junction's own surface: rings out from the middle to the hull, as fine as the surface is curved
+    const j = TER.J[ji], rings = j.dev < 0.1 ? 1 : j.dev < 0.5 ? 2 : 3, seg = j.dev < 0.1 ? 1e9 : j.dev < 0.5 ? 6 : 3, rim = [];
+    for (let i = 0; i < H.length; i++) { const p = H[i], q = H[(i + 1) % H.length], m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / seg)); for (let k = 0; k < m; k++) rim.push([p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m]); }
+    const at = (x, z) => [x, terSurfJ(nd.id, x, z) + 0.015, z, x / 16, z / 16], ring = f => rim.map(p => at(nd.x + (p[0] - nd.x) * f, nd.z + (p[1] - nd.z) * f));
+    let inner = null;
+    for (let r = 1; r <= rings; r++) {
+      const outer = ring(r / rings);
+      for (let i = 0; i < rim.length; i++) {
+        const i2 = (i + 1) % rim.length;
+        if (!inner) t3(B, at(nd.x, nd.z), outer[i], outer[i2]);
+        else { t3(B, inner[i], outer[i], outer[i2]); t3(B, inner[i], outer[i2], inner[i2]); }
+      }
+      inner = outer;
+    }
   }
   // a painted quad; each corner as high as the road under it (yAt: how far out from the junction -> height)
   const mark = A.get.bind(null, 'mark'), quad = (B, y, cx, cz, ux, uz, hl, hwid, yAt) => {
@@ -446,7 +484,7 @@ function osmGroundMeshes(W, L, add) {
     const B = mark(nd.x, nd.z), c0 = caps[nd.id] || hw;
     for (const id of nd.edges) {
       const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z); if (l < c0 + 8 || e.inner) continue;   // no zebra on the links inside a big junction
-      const ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, yAt = TR ? (x, z) => yFrom(e, nd, (x - nd.x) * ux + (z - nd.z) * uz) : null;
+      const ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, yAt = TR ? (x, z) => { const t = (x - nd.x) * ux + (z - nd.z) * uz; return yS(e, e.a === nd.id ? t : e.len - t, x, z); } : null;
       for (let k = 0; k < 6; k++) { const c = -hw + 1.3 + k * (2 * hw - 2.6) / 5; quad(B, 0.019, nd.x + ux * (c0 + 1.8) - uz * c, nd.z + uz * (c0 + 1.8) + ux * c, ux, uz, 1.2, 0.42, yAt); }
       quad(B, 0.019, nd.x + ux * (c0 + 3.9) + uz * LO, nd.z + uz * (c0 + 3.9) - ux * LO, -uz, ux, 2.8, 0.25, yAt);
     }
@@ -454,15 +492,15 @@ function osmGroundMeshes(W, L, add) {
   // footpaths beside the streets (not the freeways), with a kerb down to the ground on their far side
   for (const e of E) {
     if (e.cls >= 4 || e.br || e.tk || e.hill || e.len < 8) continue;
-    const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), n = TR ? Math.max(1, Math.ceil((e.len + 4) / 8)) : 1;
+    const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), F = rungs(e, -2, e.len + 2);
     for (const sd of [1, -1]) {
       const i0 = hw * sd, i1 = (hw + 2.4) * sd; let pi = null, po = null;
-      for (let k = 0; k <= n; k++) {
-        const s1 = -2 + (e.len + 4) * k / n, x = a.x + ux * s1, z = a.z + uz * s1, y = yE(e, s1) + 0.006;
-        const In = [x + nx * i0, y, z + nz * i0, (x + nx * i0) / 3, (z + nz * i0) / 3], Out = [x + nx * i1, y, z + nz * i1, (x + nx * i1) / 3, (z + nz * i1) / 3];
+      for (let k = 0; k < F.length; k++) {
+        const s1 = F[k], x = a.x + ux * s1, z = a.z + uz * s1, y = yE(e, s1) + 0.006, xi = x + nx * i0, zi = z + nz * i0, xo = x + nx * i1, zo = z + nz * i1;
+        const In = [xi, JS ? yS(e, s1, xi, zi) + 0.006 : y, zi, xi / 3, zi / 3], Out = [xo, JS ? yS(e, s1, xo, zo) + 0.006 : y, zo, xo / 3, zo / 3];
         if (k) {
           t3(B, pi, po, Out); t3(B, pi, Out, In);
-          if (TR) { const dn = q => [q[0], q[1] - 0.5, q[2], q[3], q[4] + 0.17]; if (sd > 0) { t3(B, po, dn(po), Out, true); t3(B, Out, dn(po), dn(Out), true); } else { t3(B, po, Out, dn(po), true); t3(B, Out, dn(Out), dn(po), true); } }
+          if (TR) { const dn = q => [q[0], q[1] - drop(q[0], q[1], q[2], 0.5), q[2], q[3], q[4] + 0.17]; if (sd > 0) { t3(B, po, dn(po), Out, true); t3(B, Out, dn(po), dn(Out), true); } else { t3(B, po, Out, dn(po), true); t3(B, Out, dn(Out), dn(po), true); } }
         }
         pi = In; po = Out;
       }

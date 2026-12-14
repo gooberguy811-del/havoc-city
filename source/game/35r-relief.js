@@ -16,7 +16,7 @@ const TER_ROOF = 6, TER_SLAB = 0.6, TER_TW = 1.2, TER_DK = 1.2, TER_PAR = 0.95, 
 
 // the map's heights are in: the ground grid and what's needed to look things up quickly
 function terSetup(W, D) {
-  TER.on = false; TER.chunks.clear(); TER.bulbs.clear(); TER.ents = []; TER.G = null; TER.cutX = 1e9;
+  TER.on = false; TER.chunks.clear(); TER.bulbs.clear(); TER.ents = []; TER.G = null; TER.cutX = 1e9; TER.J = null; TER.jAt = null;
   if (!D.H) return;
   const T = PERTH_OSM.ter;
   Object.assign(TER, { on: true, s: T.s, x0: T.x0, z0: T.z0, nx: T.nx, nz: T.nz, w: T.nx + 1, H: D.H, exag: T.exag, D, E: W.edges, N: W.nodes });
@@ -87,8 +87,110 @@ function terRoads(W) {
   const fill = cnt.slice(0, gx * gz), list = new Int32Array(cnt[gx * gz]);
   ents.forEach((r, q) => span(r, k => { list[fill[k]++] = q; }));
   TER.G = { c, x0, z0, gx, gz, start: cnt, list };
+  terJunctions(W);
   terBridges(W);
   terStructBoxes(W);
+}
+
+// ---------- junctions on a slope ----------
+// Roads come into a junction at their own heights and grades; drawn as they are, the patch in the middle folds into a
+// tent and each footpath stops at its own road's height, a step to the next. So each junction gets one surface: the
+// plane that best fits its roads out to the edge of the patch, plus each road's own rise and fall off that plane
+// (blended by how near the road is), and every road there eases from its own profile onto it over the last 10 m in.
+// The strips, the patch, the footpaths, the crossings and the wheels all go by it (terSurf).
+function terJunctions(W) {
+  const N = W.nodes, E = W.edges, D = TER.D, hw = W.hw, jc = W.jc && W.jc.trim.length === E.length * 4 ? W.jc : osmCaps(W);
+  const J = TER.J = [], at = TER.jAt = new Int32Array(N.length).fill(-1);
+  for (const nd of N) {
+    if (!jc.patch[nd.id] || nd.hill || nd.id >= D.nn) continue;
+    const r = [];
+    for (const id of nd.edges) { const e = E[id]; if (id >= D.ne || e.len < 0.05) continue; const O = N[e.a === nd.id ? e.b : e.a]; r.push({ e: id, ux: (O.x - nd.x) / e.len, uz: (O.z - nd.z) / e.len, len: e.len, rev: e.b === nd.id }); }
+    if (r.length < 2) continue;
+    const cap = jc.caps[nd.id], rin = cap + hw + 1, j = { x: nd.x, z: nd.z, y: D.ny[nd.id], rin, rout: rin + 10, r, a: 0, b: 0, c: 0 };
+    // the plane: the node (twice over) and each road at half the patch's reach and at its edge
+    let n = 2, sx = 0, sz = 0, sy = 2 * j.y, sxx = 0.5, szz = 0.5, sxz = 0, sxy = 0, szy = 0;
+    for (const q of r) for (const f of [0.5, 1]) {
+      const t = Math.min(q.len, rin * f), x = q.ux * t, z = q.uz * t, y = terEdgeY(q.e, q.rev ? q.len - t : t);
+      n++; sx += x; sz += z; sy += y; sxx += x * x; szz += z * z; sxz += x * z; sxy += x * y; szy += z * y;
+    }
+    // least squares for y = a + b x + c z (x, z from the node), solved by Cramer's rule
+    const M = [[n, sx, sz], [sx, sxx, sxz], [sz, sxz, szz]], V = [sy, sxy, szy];
+    const det3 = m => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const d0 = det3(M);
+    if (Math.abs(d0) > 1e-6) { const col = k => M.map((row, i) => row.map((v, c) => c === k ? V[i] : v)); j.a = det3(col(0)) / d0; j.b = det3(col(1)) / d0; j.c = det3(col(2)) / d0; }
+    else j.a = j.y;
+    at[nd.id] = J.length; J.push(j);
+  }
+  // how far the surface strays from the roads' own heights round each junction: how finely it needs drawing
+  for (const j of J) {
+    let dev = 0;
+    for (const q of j.r) for (const t of [j.rin - hw - 1, j.rin, j.rin + 5]) {
+      const tc = Math.min(q.len, t), y = terEdgeY(q.e, q.rev ? q.len - tc : tc);
+      for (const o of [-hw, 0, hw]) { const x = j.x + q.ux * tc - q.uz * o, z = j.z + q.uz * tc + q.ux * o; dev = Math.max(dev, Math.abs(terSurf(q.e, x, z, y) - y)); }
+    }
+    j.dev = dev; j.step = dev < 0.1 ? 8 : dev < 0.5 ? 4 : 2.5;
+  }
+  terJGround(W);
+}
+// the ground round each junction to just under the roads there, as the map builder leaves it along every road (to
+// the back of the footpath and most of a grid square on), but under the junction's surface rather than the lowest
+// road's own height: otherwise the higher roads' footpaths are left up on walls
+function terJGround(W) {
+  const T = TER, G = T.G, S = T.s, H = T.H, reach = TER_FOOT + S * 0.75, ents = T.ents, L = G.list;
+  for (const j of T.J) {
+    if (j.dev < 0.05) continue;
+    const R = j.rout, i0 = Math.max(0, Math.floor((j.x - R - T.x0) / S)), i1 = Math.min(T.nx, Math.ceil((j.x + R - T.x0) / S));
+    const k0 = Math.max(0, Math.floor((j.z - R - T.z0) / S)), k1 = Math.min(T.nz, Math.ceil((j.z + R - T.z0) / S));
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      const x = T.x0 + i * S, z = T.z0 + k * S; if (Math.hypot(x - j.x, z - j.z) > R || maskWater(W.wmask, x, z)) continue;
+      const gi = Math.floor((x - G.x0) / G.c), gj = Math.floor((z - G.z0) / G.c); let lo = 1e9, mine = false;
+      for (let b = gj - 1; b <= gj + 1; b++) for (let a = gi - 1; a <= gi + 1; a++) {
+        if (a < 0 || b < 0 || a >= G.gx || b >= G.gz) continue;
+        const c = b * G.gx + a;
+        for (let q = G.start[c]; q < G.start[c + 1]; q++) {
+          const r = ents[L[q]]; if (r.kind !== 0) continue;
+          const px = x - r.ax, pz = z - r.az, t = r.len ? clamp(px * r.ux + pz * r.uz, 0, r.len) : 0;
+          if (Math.hypot(px - r.ux * t, pz - r.uz * t) > (r.e < 0 ? r.lim : reach)) continue;
+          const y = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, t)); if (y < lo) lo = y;
+          if (r.e >= 0 && j.r.some(o => o.e === r.e)) mine = true;
+        }
+      }
+      if (mine && lo < 1e8) H[k * T.w + i] = Math.round((lo - 0.25) * 10);
+    }
+  }
+}
+// the junction's surface at (x, z): its plane, plus each road's height off the plane where (x, z) lies along it
+function terJB(j, x, z) {
+  const px = x - j.x, pz = z - j.z; let sw = 0, sy = 0;
+  for (const q of j.r) {
+    let t = px * q.ux + pz * q.uz; if (t < 0) t = 0; else if (t > q.len) t = q.len;
+    const dx = px - q.ux * t, dz = pz - q.uz * t, w = 1 / (dx * dx + dz * dz + 1), qx = q.ux * t, qz = q.uz * t;
+    sw += w; sy += w * (terEdgeY(q.e, q.rev ? q.len - t : t) - (j.a + j.b * qx + j.c * qz));
+  }
+  return j.a + j.b * px + j.c * pz + sy / sw;
+}
+// how far (x, z) is inside the junction's reach: 1 out to the edge of the patch, easing to 0 over the next 10 m
+function terJw(j, x, z) {
+  const d = Math.hypot(x - j.x, z - j.z); if (d <= j.rin) return 1; if (d >= j.rout) return 0;
+  const f = (j.rout - d) / (j.rout - j.rin); return f * f * (3 - 2 * f);
+}
+// the paved surface at (x, z) on road i, whose own height there is y: the road itself, or near a junction at either
+// end, eased onto that junction's surface
+function terSurf(i, x, z, y) {
+  if (!TER.J || i < 0 || i >= TER.D.ne) return y;
+  const e = TER.E[i], ja = TER.jAt[e.a], jb = TER.jAt[e.b];
+  if (ja < 0 && jb < 0) return y;
+  let bm = 0, sb = 0, sy = 0;
+  if (ja >= 0) { const j = TER.J[ja], b = terJw(j, x, z); if (b > 0) { sb += b; sy += b * terJB(j, x, z); bm = b; } }
+  if (jb >= 0) { const j = TER.J[jb], b = terJw(j, x, z); if (b > 0) { sb += b; sy += b * terJB(j, x, z); if (b > bm) bm = b; } }
+  return sb ? ((1 - bm) * y + sy) / (1 - bm + sb) : y;
+}
+// the same for a junction's own patch: its surface, and those of the junctions at the far ends of its roads
+function terSurfJ(nid, x, z) {
+  const ji = TER.J ? TER.jAt[nid] : -1; if (ji < 0) return null;
+  const j = TER.J[ji]; let sb = terJw(j, x, z), sy = sb * terJB(j, x, z);
+  for (const q of j.r) { const e = TER.E[q.e], o = TER.jAt[q.rev ? e.a : e.b]; if (o < 0 || o === ji) continue; const k = TER.J[o], b = terJw(k, x, z); if (b > 0) { sb += b; sy += b * terJB(k, x, z); } }
+  return sb ? sy / sb : terJB(j, x, z);
 }
 
 // lower the ground along a stretch of road to just under it, flat to `flat` metres out and then up a 1:1 bank
@@ -271,7 +373,7 @@ function terAt(x, z, y) {
   for (let q = G.start[k], q1 = G.start[k + 1]; q < q1; q++) {
     const r = ents[L[q]], px = x - r.ax, pz = z - r.az, t = r.len ? (px * r.ux + pz * r.uz) : 0, tc = t < 0 ? 0 : t > r.len ? r.len : t, dx = px - r.ux * tc, dz = pz - r.uz * tc;
     if (dx * dx + dz * dz > r.lim * r.lim) continue;
-    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terEdgeY(r.e, tc); if (ys > gr) gr = ys; continue; }
+    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if (ys > gr) gr = ys; continue; }
     if (!up) continue;
     const ys = terEdgeY(r.e, tc), past = t < -0.3 || t > r.len + 0.3;
     if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (ys > dk) dk = ys; } }
@@ -520,7 +622,7 @@ function terStructMeshes(W, A) {
   }
 }
 // the height of road e at (x, z), when it has its own (otherwise undefined: just use the ground)
-function laneY(e, x, z) { const id = typeof e === 'number' ? e : e ? e.id : -1; return W && W.ter && id >= 0 && id < TER.D.ne ? terEdgeAt(id, x, z) : undefined; }
+function laneY(e, x, z) { const id = typeof e === 'number' ? e : e ? e.id : -1; return W && W.ter && id >= 0 && id < TER.D.ne ? terSurf(id, x, z, terEdgeAt(id, x, z)) : undefined; }
 
 // ---------- level ground for the game's own sites (shops, servos, the stadium, the airport) ----------
 // The ground inside the rectangle (and one grid square round it, so no slope pokes up through the paving) goes to
@@ -565,7 +667,7 @@ function terMeet(x0, z0, x1, z1, skip) {
     if (skip && skip(x, z)) continue;
     for (const r of rs) {
       const px = x - r.ax, pz = z - r.az, t = r.len ? clamp(px * r.ux + pz * r.uz, 0, r.len) : 0, f = Math.max(0, Math.hypot(px - r.ux * t, pz - r.uz * t) - r.lim);
-      if (f < bf) { bf = f; by = r.e < 0 ? r.y : terEdgeY(r.e, t); }
+      if (f < bf) { bf = f; by = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, t)); }
     }
     if (bf >= far) continue;
     const o = j * T.w + i, lo = Math.round((by - 0.25 - bf) * 10), hi = Math.round((by - 0.25 + bf) * 10);

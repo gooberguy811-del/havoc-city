@@ -2,7 +2,7 @@ window.__havoc = { nearPlane, PSK, PSK_GEAR, bikeThrow, HUM, HUM_NPC, humAdd, hu
 
 Object.assign(window.__havoc, { fireHoming, toggleLock, heliOverhead, stealCandidate, HOMING, BASE_FENCE, FLARE, updateHeli, wantedObj: () => wanted, gt: () => GT, leavePlane, nextStep, POST });
 Object.assign(window.__havoc, { TERM, ATC });
-Object.assign(window.__havoc, { TER, terAt, terH, terEdgeY, spawnGo, spawnSnap, rend: () => renderer, scene });
+Object.assign(window.__havoc, { TER, terAt, terH, terEdgeY, terSurf, spawnGo, spawnSnap, rend: () => renderer, scene });
 Object.assign(window.__havoc, { STAD, pointBlocked });
 Object.assign(window.__havoc, { updateTerminal, updateAirTraffic, updateStadiumGame, initStadiumGame });
 Object.assign(window.__havoc, { storeFreePoint });
