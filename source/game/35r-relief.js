@@ -558,6 +558,70 @@ function terMeet(x0, z0, x1, z1, skip) {
     if (H[o] < lo) H[o] = lo; else if (H[o] > hi) H[o] = hi;
   }
 }
+// ---------- the beaches ----------
+// Sand by the water rises gently from the waterline: at 2.4x, Cottesloe's sand and the lawns behind it were one 50%
+// slope, too steep to lie on or drive along. The sea bed shelves under the water's edge instead of dropping a couple of
+// metres in one grid square (the water still lies where the map says it does), and a grid square behind the sand the
+// ground climbs back to the real lie of the land as a steeper bank (a dune face); the roads there keep their own ground.
+// Returns how many beaches it shaped.
+const TER_SAND = 0.07, TER_BANK = 0.75, TER_SHELF = -12;
+function terBeaches(W) {
+  if (!TER.on || !TER.G || !W.osm || !W.osm.G) return 0;
+  const T = TER, S = T.s, H = T.H, WET = -20, M = 60;
+  let n = 0; const shelf = [];
+  for (const g of W.osm.G) {
+    if (g.k !== 3) continue;
+    const i0 = Math.max(0, Math.floor((g.x0 - M - T.x0) / S)), i1 = Math.min(T.nx, Math.ceil((g.x1 + M - T.x0) / S));
+    const j0 = Math.max(0, Math.floor((g.z0 - M - T.z0) / S)), j1 = Math.min(T.nz, Math.ceil((g.z1 + M - T.z0) / S));
+    const w = i1 - i0 + 1, h = j1 - j0 + 1; if (w < 2 || h < 2) continue;
+    const dw = new Float32Array(w * h).fill(1e9), dp = new Float32Array(w * h).fill(1e9), inP = new Uint8Array(w * h), P = g.pts, np = P.length / 2;
+    let wet = false, any = false;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (H[(j0 + j) * T.w + i0 + i] <= WET) { dw[j * w + i] = 0; wet = true; }
+    if (!wet) continue;
+    // the sand, a row at a time (the same even-odd rule as beachIn)
+    for (let j = 0; j < h; j++) {
+      const z = T.z0 + (j0 + j) * S, xs = [];
+      for (let a = 0, b = np - 1; a < np; b = a++) { const za = P[a * 2 + 1], zb = P[b * 2 + 1]; if ((za > z) !== (zb > z)) xs.push(P[a * 2] + (P[b * 2] - P[a * 2]) * (z - za) / (zb - za)); }
+      xs.sort((a, b) => a - b);
+      for (let q = 0; q + 1 < xs.length; q += 2) {
+        const ia = Math.max(0, Math.ceil((xs[q] - T.x0) / S) - i0), ib = Math.min(w - 1, Math.floor((xs[q + 1] - T.x0) / S) - i0);
+        for (let i = ia; i <= ib; i++) { inP[j * w + i] = 1; dp[j * w + i] = 0; any = true; }
+      }
+    }
+    if (!any) continue;
+    terChamfer(dw, w, h, S); terChamfer(dp, w, h, S);
+    let near = false; for (let k = 0; k < w * h; k++) if (inP[k] && dw[k] <= 25) { near = true; break; }
+    if (!near) continue;   // sand that isn't by the water (a bunker, a sandpit) keeps its ground
+    let ci0 = 1e9, ci1 = -1, cj0 = 1e9, cj1 = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i, o = (j0 + j) * T.w + i0 + i;
+      if (H[o] <= WET) { if (dp[k] <= S * 1.5) shelf.push(o); continue; }
+      if (dp[k] > M) continue;
+      const sand = 0.15 + TER_SAND * Math.max(0, dw[k] - dp[k] - S), y = inP[k] ? sand : sand + TER_SAND * Math.min(dp[k], S) + TER_BANK * Math.max(0, dp[k] - S), v = Math.round(y * 10);
+      if (H[o] > v) { H[o] = v; ci0 = Math.min(ci0, i); ci1 = Math.max(ci1, i); cj0 = Math.min(cj0, j); cj1 = Math.max(cj1, j); }
+    }
+    if (ci1 < 0) continue;
+    n++; terMeet(T.x0 + (i0 + ci0) * S - 30, T.z0 + (j0 + cj0) * S - 30, T.x0 + (i0 + ci1) * S + 30, T.z0 + (j0 + cj1) * S + 30);
+  }
+  for (const o of shelf) if (H[o] < TER_SHELF) H[o] = TER_SHELF;
+  return n;
+}
+// distances over a grid (two passes, straight and diagonal steps): d starts at 0 at the sources and huge elsewhere
+function terChamfer(d, w, h, S) {
+  const D = S * Math.SQRT2;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i; let v = d[k];
+    if (i > 0) v = Math.min(v, d[k - 1] + S);
+    if (j > 0) { v = Math.min(v, d[k - w] + S); if (i > 0) v = Math.min(v, d[k - w - 1] + D); if (i < w - 1) v = Math.min(v, d[k - w + 1] + D); }
+    d[k] = v;
+  }
+  for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+    const k = j * w + i; let v = d[k];
+    if (i < w - 1) v = Math.min(v, d[k + 1] + S);
+    if (j < h - 1) { v = Math.min(v, d[k + w] + S); if (i < w - 1) v = Math.min(v, d[k + w + 1] + D); if (i > 0) v = Math.min(v, d[k + w - 1] + D); }
+    d[k] = v;
+  }
+}
 // a site made at gen time on the flat (the airport): lift what it added to the world's lists by dy
 function terLiftSince(W, snap, dy) {
   if (!dy) return;

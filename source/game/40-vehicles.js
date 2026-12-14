@@ -198,7 +198,9 @@ function stepVehicle(v, dt) {
     if (v.tank) yaw = yaw * 0.4 + v.steer * 0.8 * clamp(1 - Math.abs(vf) / 14, 0.3, 1);
     if (inp.hand && Math.abs(vf) > 5) yaw *= 1.4;
     if (W.slope && Math.abs(vf) > 1) {   // banked ground: gravity pulls you towards the low side, so a fast car holds a line high on the wall
-      const sr = (heightAt(v.x + rx * 0.9, v.z + rz * 0.9, v.y) - heightAt(v.x - rx * 0.9, v.z - rz * 0.9, v.y)) / 1.8;
+      // (on Perth's open ground only a real bank pulls: tyres hold a line across a hillside or a beach)
+      let sr = (heightAt(v.x + rx * 0.9, v.z + rz * 0.9, v.y) - heightAt(v.x - rx * 0.9, v.z - rz * 0.9, v.y)) / 1.8;
+      if (W.ter) sr -= clamp(sr, -0.15, 0.15);
       if (Math.abs(sr) > 0.04) yaw += GRAV * sr / Math.sqrt(1 + sr * sr) / Math.max(4, Math.abs(vf)) * Math.sign(vf) * 0.9;
     }
     yaw += v.drag * clamp(vf, -14, 14) * 0.03;

@@ -72,7 +72,7 @@ function airportTerminal(W, A, pt, rect, D, BOX, yaw, ap) {
     D(cu - 9, cv + 6, cu - 6.6, cv + 15, 0, 2.6, '#eef0f2'); D(cu - 9, cv + 6, cu - 6.6, cv + 8, 2.6, 3.4, '#eef0f2'); D(cu - 8.9, cv + 8.2, cu - 6.7, cv + 15, 1, 2.6, '#c8352b'); BOX(cu - 9, cv + 6, cu - 6.6, cv + 15, 3.4, 'b');
     ap.liners = ap.liners || []; ap.liners.push({ u: cu, v: cv, c1, c2, bx });
   }
-  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); gateRegister(W, m, x, 0, z, m.rotation.y, L2.c1, L2.c2, L2.bx); } });
+  W.post.push(root => { for (const L2 of ap.liners) { const m = buildAirliner(L2.c1, L2.c2, true); const [x, z] = pt(L2.u, L2.v); m.position.set(x, 0, z); m.rotation.y = yaw(0, -1); root.add(m); gateRegister(W, m, x, ap.y || 0, z, m.rotation.y, L2.c1, L2.c2, L2.bx); } });   // ap.y: up on its pad on the hills
   // landside car park beside the terminal, taxis at the kerb
   const pave = [U + 8, 18, U + 70, 40]; W.custom.push(L => { const r = rect(...pave); L.lot.push(quadF(r.x0, r.z0, r.x1, r.z1, 0.012, tile(8))); });
   for (let u = U + 12; u < U + 68; u += 3.4) for (const [v, f] of [[23, 1], [35, -1]]) { const r = rect(u - 0.06, v - 2.6, u + 0.06, v + 2.6); W.marks.push([r.x0, r.z0, r.x1, r.z1, 0.02]); if (W.rng2() < 0.4) { const [x, z] = pt(u + 1.7, v); W.parked.push({ x, z, h: yaw(0, f) }); } }

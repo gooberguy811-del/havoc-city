@@ -95,6 +95,7 @@ function beachSpots(B) {
   for (let t = 0; t < n * 8 && out.length < n; t++) {
     const pt = beachPoint(B, r); if (!pt) continue; const [x, z] = pt;
     if (out.some(s => (s.x - x) ** 2 + (s.z - z) ** 2 < 20)) continue;
+    if (waterAt(x + Math.sin(B.sea) * 3, z + Math.cos(B.sea) * 3)) continue;   // not right at the water's edge
     const q = r(), kind = q < 0.3 ? 'umb' : q < 0.58 ? 'towel' : q < 0.7 ? 'sit' : q < 0.8 ? 'stand' : q < 0.9 ? 'stroll' : 'swim';
     const h = B.sea + (r() - 0.5) * 0.7, s = { B, x, z, y: heightAt(x, z), kind, h, col: BEACH_COLS[(r() * BEACH_COLS.length) | 0], ucol: BEACH_COLS[(r() * BEACH_COLS.length) | 0], r: r(), r2: r(), esky: r() < 0.35, tilt: (r() - 0.5) * 0.22, ped: null, gone: false, down: 0 };
     // the towel: beside the umbrella, or right here

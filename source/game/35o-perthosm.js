@@ -174,6 +174,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
     }
   }
   terRoads(W);   // bridges and tunnels, turning circles at the dead ends
+  W.terBeaches = terBeaches(W);   // the sand by the water gently sloped
   osmPlaces(W, rng);
   osmTrees(W, rng);
   hillsTrees(W, rng);
