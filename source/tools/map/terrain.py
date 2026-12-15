@@ -261,10 +261,32 @@ pdir = {}
 for ei, ids in enumerate(edge_pts):
     e = EDGES[ei]; A, B = NODES[e[0]], NODES[e[1]]; L = math.hypot(B[0] - A[0], B[1] - A[1]) or 1.0
     for p in ids: pdir[p] = ((B[0] - A[0]) / L, (B[1] - A[1]) / L, e[5])
-SPL = np.array([bool(a in pdir and b in pdir and pdir[a][2] and pdir[a][2] == pdir[b][2] and abs(pdir[a][0] * pdir[b][0] + pdir[a][1] * pdir[b][1]) > 0.94)
+# a node where a road just bends (or ends) runs the way the road does there; junctions have their own surfaces
+for n in range(NN):
+    es = inc[n]
+    if not 1 <= len(es) <= 2: continue
+    vx = vz = 0.0
+    for k, ei in enumerate(es):
+        e = EDGES[ei]; A, B = NODES[e[0]], NODES[e[1]]; L = math.hypot(B[0] - A[0], B[1] - A[1]) or 1.0
+        ox, oz = ((B[0] - A[0]) / L, (B[1] - A[1]) / L) if e[0] == n else ((A[0] - B[0]) / L, (A[1] - B[1]) / L)
+        s = -1 if k == 0 else 1; vx += s * ox; vz += s * oz
+    L = math.hypot(vx, vz)
+    if L < 0.5: continue
+    nm = EDGES[es[0]][5] if all(EDGES[ei][5] == EDGES[es[0]][5] for ei in es) else ''
+    pdir[n] = (vx / L, vz / L, nm)
+SPL =np.array([bool(a in pdir and b in pdir and pdir[a][2] and pdir[a][2] == pdir[b][2] and abs(pdir[a][0] * pdir[b][0] + pdir[a][1] * pdir[b][1]) > 0.94)
                 for a, b in zip(PA.tolist(), PB.tolist())], bool) if len(PA) else np.zeros(0, bool)
 if len(PA): PLIM = np.where(SPL, NSC * PD + 0.25, PLIM)
-print('neighbouring road points held together: %d pairs (%d of them the two halves of a divided road), took %.1f s' % (len(PA), int(SPL.sum()), time.time() - t0))
+# so are any two roads running side by side close enough that one's carriageway and footpath (8.4 m out from the middle)
+# reach over the other's (6 m): a service road beside a main road, a slip road. Otherwise the higher one's retaining wall
+# stands in the lower one's lane
+CLOSE_D, NCL = 14.4, 0.03
+CLS = np.array([bool(a in pdir and b in pdir and abs(pdir[a][0] * pdir[b][0] + pdir[a][1] * pdir[b][1]) > 0.9)
+                for a, b in zip(PA.tolist(), PB.tolist())], bool) & (PD < CLOSE_D) & ~SPL if len(PA) else np.zeros(0, bool)
+# where one's footpath reaches into the other's lanes, a car crosses the difference as a step: keep it to a kerb's
+# height (0.03 m per metre between them, plus 0.2 m), for the two halves of a divided road as much as anything else
+if len(PA): PLIM = np.where(CLS | (SPL & (PD < CLOSE_D)), NCL * PD + 0.2, PLIM)
+print('neighbouring road points held together: %d pairs (%d of them the two halves of a divided road, %d of other roads side by side), took %.1f s' % (len(PA), int(SPL.sum()), int(CLS.sum()), time.time() - t0))
 
 # ---------- solve the heights ----------
 y = T.copy()
@@ -316,8 +338,9 @@ print('solved in %.1f s: grade over the limit on %d segments (worst %.2f m), cro
     time.time() - t0, int((over > 0.05).sum()), max(0, over.max()), SEP, int(((yu - yl) < SEP - 0.1).sum()), max(0, (SEP - (yu - yl)).max()) if len(CR) else 0))
 if len(PA):
     nx_ = np.abs(y[PB] - y[PA]) - PLIM
-    print('neighbours further apart in height than allowed: %d of %d pairs (worst %.2f m over); divided roads: %d of %d (worst %.2f m over)' % (
-        int((nx_ > 0.1).sum()), len(PA), max(0.0, nx_.max()), int((nx_[SPL] > 0.1).sum()), int(SPL.sum()), max(0.0, nx_[SPL].max()) if SPL.any() else 0.0))
+    print('neighbours further apart in height than allowed: %d of %d pairs (worst %.2f m over); divided roads: %d of %d (worst %.2f m over); side by side: %d of %d (worst %.2f m over)' % (
+        int((nx_ > 0.1).sum()), len(PA), max(0.0, nx_.max()), int((nx_[SPL] > 0.1).sum()), int(SPL.sum()), max(0.0, nx_[SPL].max()) if SPL.any() else 0.0,
+        int((nx_[CLS] > 0.1).sum()), int(CLS.sum()), max(0.0, nx_[CLS].max()) if CLS.any() else 0.0))
 g0 = pkind == 0
 dev = (y - T)[g0 & ~pwet]
 print('ground roads vs the ground: fill p99 %.1f m, cut p99 %.1f m, |dev| p50 %.2f m' % (np.percentile(dev, 99), -np.percentile(dev, 1), np.percentile(np.abs(dev), 50)))

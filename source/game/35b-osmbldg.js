@@ -116,6 +116,9 @@ function osmbBase(n, S) {
   for (let i = 0; i < n; i++) { const g = terH(_ox[i], _oz[i]); if (g < lo) lo = g; if (g > hi) hi = g; sx += _ox[i]; sz += _oz[i]; }
   const gc = terH(sx / n, sz / n); if (gc < lo) lo = gc; if (gc > hi) hi = gc;
   S.low = Math.max(lo, -0.3) - 0.4; S.base = Math.max(Math.min(hi, lo + 3), 0);
+  // over a tunnel the plinth stops on its roof (beside a portal the ground is dug out, and it would reach down inside)
+  let roof = terRoofAt(sx / n, sz / n); for (let i = 0; i < n; i++) roof = Math.max(roof, terRoofAt(_ox[i], _oz[i]));
+  if (S.low < roof) S.low = Math.min(roof, S.base);
 }
 // ---------- geometry ----------
 function osmbWalls(bufs, n, y0, y1, mat, col, ou, ov) {
@@ -498,7 +501,7 @@ function osmbMakeCol(k) {
     if (s.vox) return;   // in blocks already: the blocks are its colliders
     strips.length = 0; osmbRaster(n, h, strips);
     for (const o of strips) {
-      const b = { x0: o.mx0, z0: o.z0, x1: o.mx1, z1: o.z1, h, kind: 'b', struct: s, osm: true }; if (W.ter) b.y0 = S.low - 2.5;   // not down into a tunnel under it
+      const b = { x0: o.mx0, z0: o.z0, x1: o.mx1, z1: o.z1, h, kind: 'b', struct: s, osm: true }; if (W.ter) b.y0 = S.low - 2.5;   // not down into a tunnel under it (osmbBase)
       W.boxes.push(b); W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1); s.boxes.push(b); C.boxes.push(b);
     }
   };

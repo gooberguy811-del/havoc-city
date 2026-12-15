@@ -342,12 +342,58 @@ function terStructBoxes(W) {
     }
   }
   for (const m of T.mouths) {
-    const open = hw + TER_TW;
+    const open = hw + TER_TW, gaps = terMouthGaps(m, hw);
     for (let o = -m.half; o <= m.half; o += 1.2) {
       const x = m.x - m.uz * o - m.ux * 0.6, z = m.z + m.ux * o - m.uz * 0.6, k = Math.round((o + m.half) / (2 * m.half) * (m.top.length - 1)), top = m.top[clamp(k, 0, m.top.length - 1)];
-      if (Math.abs(o) < open) bx(x, z, 0.6, m.y + TER_ROOF, top, 'wall'); else bx(x, z, 0.6, m.y - 1, top, 'wall');
+      let y0 = Math.abs(o) < open ? m.y + TER_ROOF : m.y - 1;
+      for (const g of gaps) if (o > g[0] - 0.6 && o < g[1] + 0.6) y0 = Math.max(y0, g[2]);
+      if (y0 < top - 0.3) bx(x, z, 0.6, y0, top, 'wall');
     }
   }
+}
+// another road running through a headwall's line within its height (a ramp beside the tunnel in a cutting of its own, the
+// next bore along): the wall opens for it, right up where that road is open to the sky, up to its roof where it goes in
+// too. [from, to, the wall's foot there] along the wall, worked out once the road grid is there
+function terMouthGaps(m, hw) {
+  if (m.gaps) return m.gaps;
+  const T = TER, G = T.G, wid = hw + TER_TW, K = m.top.length - 1, hits = [];
+  if (!G) return [];
+  for (let o = -m.half; o <= m.half + 1e-6; o += 0.6) {
+    if (Math.abs(o) < wid) continue;
+    const x = m.x - m.uz * o, z = m.z + m.ux * o, i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c);
+    if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) continue;
+    const f = clamp((o + m.half) / (2 * m.half) * K, 0, K), fi = Math.min(K - 1, f | 0), top = m.top[fi] + (m.top[fi + 1] - m.top[fi]) * (f - fi), c = j * G.gx + i;
+    let foot = -1e9;
+    for (let q = G.start[c]; q < G.start[c + 1]; q++) {
+      const r = T.ents[G.list[q]]; if (r.e < 0 || r.e === m.e) continue;
+      const px = x - r.ax, pz = z - r.az, t = clamp(px * r.ux + pz * r.uz, 0, r.len);
+      if (Math.hypot(px - r.ux * t, pz - r.uz * t) > wid) continue;
+      const y = terEdgeY(r.e, t); if (y < m.y - 3 || y > top - 1) continue;
+      const under = T.tubes.some(u => u.e === r.e && t > u.s0 - 2 && t < u.s1 + 2);
+      foot = Math.max(foot, under ? y + TER_ROOF : 1e9);
+    }
+    if (foot > -1e9) hits.push([o, foot]);
+  }
+  const gaps = m.gaps = [];
+  for (const [o, foot] of hits) {
+    const g = gaps[gaps.length - 1];
+    if (g && o - g[1] < 0.7) { g[1] = o; g[2] = Math.min(g[2], foot); } else gaps.push([o, o, foot]);
+  }
+  for (const g of gaps) { g[0] -= 0.3; g[1] += 0.3; }
+  return gaps;
+}
+// the top of the roof of a tunnel under (x, z) (over its roadway and walkways), or -1e9: a building over a tunnel stands
+// on it, its plinth and its collider no lower (the ground beside a portal is dug out, which would take them down inside)
+function terRoofAt(x, z) {
+  const T = TER, G = T.G; if (!G) return -1e9;
+  const i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c); if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) return -1e9;
+  const k = j * G.gx + i, reach = W.hw + TER_TW + 0.5; let top = -1e9;
+  for (let q = G.start[k]; q < G.start[k + 1]; q++) {
+    const r = T.ents[G.list[q]]; if (r.kind !== 2) continue;
+    const px = x - r.ax, pz = z - r.az, t = clamp(px * r.ux + pz * r.uz, 0, r.len);
+    if (Math.hypot(px - r.ux * t, pz - r.uz * t) < reach) top = Math.max(top, terEdgeY(r.e, t) + TER_ROOF + TER_SLAB);
+  }
+  return top;
 }
 // is (x, z) inside the roadway of some other stretch of tunnel at about height y? (twin bores side by side open into one)
 function terInTube(x, z, y, self, hw) {
@@ -369,16 +415,19 @@ function terAt(x, z, y) {
   const k = j * G.gx + i, L = G.list, ents = TER.ents, up = y !== undefined;
   // a deck or a tunnel only counts past its ends (round a bend, say) where no other road does: where a bridge meets the
   // road it carries on as, that road takes over at once, without a step
-  let gr = -1e9, dk = -1e9, tn = -1e9, dkE = -1e9, tnE = -1e9;
+  // the same goes for a road's rounded end on the ground: it's flat at the end's height, which on a slope stands above the
+  // road it carries on as (an invisible step, nothing like the strip that's drawn), so it only counts where no road runs
+  let gr = -1e9, grE = -1e9, dk = -1e9, tn = -1e9, dkE = -1e9, tnE = -1e9;
   for (let q = G.start[k], q1 = G.start[k + 1]; q < q1; q++) {
     const r = ents[L[q]], px = x - r.ax, pz = z - r.az, t = r.len ? (px * r.ux + pz * r.uz) : 0, tc = t < 0 ? 0 : t > r.len ? r.len : t, dx = px - r.ux * tc, dz = pz - r.uz * tc;
     if (dx * dx + dz * dz > r.lim * r.lim) continue;
-    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if (ys > gr) gr = ys; continue; }
+    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if (r.len && (t < -0.3 || t > r.len + 0.3)) { if (ys > grE) grE = ys; } else if (ys > gr) gr = ys; continue; }
     if (!up) continue;
     const ys = terEdgeY(r.e, tc), past = t < -0.3 || t > r.len + 0.3;
     if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (ys > dk) dk = ys; } }
     else if (y < ys + 4 && y > ys - 2.5) { if (past) { if (ys > tnE) tnE = ys; } else if (ys > tn) tn = ys; }
   }
+  if (gr <= -1e9) gr = grE;
   if (dk > -1e9) { TER.hit = 1; return dk; }
   if (tn > -1e9) { TER.hit = 2; return tn; }
   if (gr > -1e9 && gr > g - 1) { TER.hit = 0; return gr; }
@@ -609,11 +658,15 @@ function terStructMeshes(W, A) {
   for (const m of T.mouths) {
     const B = A.get('tube', m.x, m.z), K = m.top.length - 1, open = hw + TER_TW, out = [-m.ux, 0, -m.uz];
     const topAt = o => { const f = clamp((o + m.half) / (2 * m.half) * K, 0, K), i = Math.min(K - 1, f | 0); return m.top[i] + (m.top[i + 1] - m.top[i]) * (f - i); };
-    const os = []; for (let k = 0; k <= K; k++) os.push(-m.half + 2 * m.half * k / K); os.push(-open, open); os.sort((a, b) => a - b);
+    const gaps = terMouthGaps(m, hw), os = []; for (let k = 0; k <= K; k++) os.push(-m.half + 2 * m.half * k / K); os.push(-open, open);
+    for (const g of gaps) os.push(g[0], g[1]);
+    os.sort((a, b) => a - b);
     const P = (o, y, back) => [m.x - m.uz * o + m.ux * back, y, m.z + m.ux * o + m.uz * back, o / 4, y / 4];
     for (let k = 0; k + 1 < os.length; k++) {
       const a = os[k], b = os[k + 1]; if (b - a < 0.01) continue;
-      const y0 = Math.abs((a + b) / 2) < open ? m.y + TER_ROOF : m.y - 0.5;
+      const mid = (a + b) / 2; let y0 = Math.abs(mid) < open ? m.y + TER_ROOF : m.y - 0.5;
+      for (const g of gaps) if (mid > g[0] && mid < g[1]) y0 = Math.max(y0, g[2]);
+      if (y0 > Math.max(topAt(a), topAt(b)) - 0.05) continue;   // a road goes through here
       Q(B, P(a, y0, 0), P(b, y0, 0), P(b, topAt(b), 0), P(a, topAt(a), 0), out);
       Q(B, P(a, topAt(a), 0), P(b, topAt(b), 0), P(b, topAt(b), 1.2), P(a, topAt(a), 1.2), UP);
     }

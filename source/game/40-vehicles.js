@@ -129,9 +129,9 @@ class Vehicle {
 // found by halving the way that point moved until the gap is a few centimetres: a slope's rise shrinks with the gap, a
 // step's doesn't (however fast the car went, however long the frame). The car is pushed back out the way the wall faces and
 // loses the speed it had into it, so it hits it or scrapes along it instead of popping up on top. Steps up to 0.45 m (kerbs)
-// are still climbed, and so is a step from one road onto another (on Perth's narrow divided roads the two halves overlap
-// where traffic drives, and the lanes would otherwise be blocked).
-const CFH = [1, 1, 1, -1, -1, 1, -1, -1, 0, 1, 0, -1, 0, 0], _cft = new Float64Array(28), CF_STEP = 0.45;
+// are still climbed, and so is a step of under a metre from one road onto another (on Perth's narrow divided roads the two
+// halves overlap where traffic drives, and the lanes would otherwise be blocked); a taller one is a retaining wall.
+const CFH = [1, 1, 1, -1, -1, 1, -1, -1, 0, 1, 0, -1, 0, 0], _cft = new Float64Array(28), CF_STEP = 0.45, CF_ROAD = 1;
 const cfH = (x, z, y) => { if (W.ter) TER.hit = -1; const g = heightAt(x, z, y); _cfHit = W.ter ? TER.hit : -1; return g; };   // and what it is (35r-relief.js: 0 a road)
 let _cfHit = -1;
 function carFaceHit(v, dt) {
@@ -150,7 +150,7 @@ function carFaceHit(v, dt) {
       const mx = (lx + ux) / 2, mz = (lz + uz) / 2, mg = cfH(mx, mz, y), mh = _cfHit;
       if (mg - lg >= ug - mg) { ux = mx; uz = mz; ug = mg; uh = mh; } else { lx = mx; lz = mz; lg = mg; lh = mh; }
     }
-    if (ug - lg > CF_STEP && Math.hypot(ux - lx, uz - lz) <= 0.06 && !(lh === 0 && uh === 0)) { hit = k; hx = x; hz = z; wx = (lx + ux) / 2; wz = (lz + uz) / 2; wy = (lg + ug) / 2; break; }
+    if (ug - lg > CF_STEP && Math.hypot(ux - lx, uz - lz) <= 0.06 && !(lh === 0 && uh === 0 && ug - lg < CF_ROAD)) { hit = k; hx = x; hz = z; wx = (lx + ux) / 2; wz = (lz + uz) / 2; wy = (lg + ug) / 2; break; }
   }
   if (hit < 0) { P.set(_cft); v._cfOk = true; return; }
   // which way the wall faces: look round the spot where the step was found; the low side is out (else back the way that point came)

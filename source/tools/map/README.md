@@ -36,7 +36,8 @@ python3 -I landmarks.py out/perth.pkl out
 | `landmarks.py` | `perth.pkl`, `built.pkl` | a pass or fail: five landmarks within 150 m of their published coordinates | a few s |
 
 Helpers: `preview.py built.pkl out.png [scale] [x0,z0,x1,z1]` draws a picture of the map, `find.py perth.pkl regex` lists
-named features, and `stats.py extract.osm.gz S W N E` counts what an extract holds inside a box.
+named features, `stats.py extract.osm.gz S W N E` counts what an extract holds inside a box, and `lanestep.py out [n]`
+counts the steps a car would meet in its own lane (another road's footprint standing above it) and lists the worst n places.
 
 Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
 
@@ -73,16 +74,23 @@ Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
   least 7 m (surface to surface) above or below whatever it crosses. Separate ground roads within 24 m of each other
   (not sharing a junction) are held to within 0.3 m of height per metre between them, plus 0.3 m, so a weakly tied road
   can't drift up a slope and leave a pit beside its neighbour. The two halves of a divided road (the same name, side by
-  side, running the same way: 33,201 of the 109,390 pairs) are held much closer, 0.06 m per metre plus 0.25 m, so the
-  median is a kerb, not a retaining wall. The grade limits still have the last word (258 pairs end up further apart,
-  214 of them halves of a divided road, the worst by 1.04 m). Roads on different layers only join where OpenStreetMap joins them, so traffic and
+  side, running the same way: 45,661 of the 109,390 pairs) are held much closer, 0.06 m per metre plus 0.25 m, so the
+  median is a kerb, not a retaining wall. Every road is drawn 12 m wide with a 2.4 m footpath, so any two roads running
+  side by side with their middles under 14.4 m apart (the halves of a divided road, a slip road beside a main road)
+  reach into each other's lanes; those are held to a kerb's height, 0.03 m per metre plus 0.2 m (3,902 pairs of
+  different roads besides the divided ones). A node where a road only bends or ends counts as running the road's way, so
+  the corner of a slip road that comes closest is held too. The grade limits still have the last word: 664 pairs end up
+  further apart than allowed, the worst by 2.36 m. What a driver feels, checked every 4 m in both lanes of every ground road away
+  from junctions (`lanestep.py`: another road's footprint standing above the one you're on): 3,556 steps over
+  0.5 m, 65 over 1 m and 10 over 2 m (at 1.5x before this rule, 10,460, 1,058 and 192), the worst at motorway ramps
+  that climb beside the road they leave. Roads on different layers only join where OpenStreetMap joins them, so traffic and
   the GPS never jump between a bridge and the road under it.
 - **Ground under the roads.** Each ground vertex within the footpath plus 7.5 m of a road is pinned 0.25 m below the
   road's height at its nearest point (not the lowest point within reach, which on a steep street is the road 16 m
   further down and leaves the footpath standing on a wall). Where two different roads reach the same vertex, the lower
   one wins, so the ground never comes up through a road. The pinned corrections spread into the blocks between.
 - **Output.** The ground in 0.1 m steps (each predicted from its neighbours) and every road node's and edge's heights.
-  Version 2 is 3,624,189 bytes deflated (a 4,846,447-byte JS file).
+  Version 2 is 3,624,488 bytes deflated (a 4,846,849-byte JS file).
 
 ## Projection
 
@@ -94,7 +102,7 @@ traffic map onto the real roads. The map covers x -10683..12006 and z -9125..584
 
 Version 1 (no heights, no tunnels) was rebuilt byte for byte from the inputs in `inputs.json` when the builder was
 added (3,122,928 bytes, md5 `2bca8be51c573a1d606c218d5e1a8685`). Version 2 now rebuilds byte for byte too
-(5,318,573 bytes, md5 `1a247d9e74c8ba76877ccd97db6ff37b`), and `landmarks.py` passes:
+(4,846,849 bytes, md5 `0c480d88c450d60e3e07737669ff3157`, hills at 1.5x), and `landmarks.py` passes:
 
 | Landmark | From OSM (x, z) | Published (x, z) | Off by |
 | --- | --- | --- | --- |
