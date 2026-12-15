@@ -46,12 +46,17 @@ const rate = async (page, ms = 3000) => {   // drawn frames a second, from the r
     await sleep(2500);
     await rate(page);   // settle: the first seconds compile shaders
     await page.evaluate(() => { window.__havoc.settings.fpsCap = 'max'; });
-    const gmax = await rate(page);
+    let gmax = await rate(page);
     await page.evaluate(() => { window.__havoc.settings.fpsCap = '60'; });
     const g60 = await rate(page);
     await page.evaluate(() => { window.__havoc.settings.fpsCap = '30'; });
     const g30 = await rate(page);
-    console.log(`  game: no limit → ${gmax.toFixed(1)}, limit 60 → ${g60.toFixed(1)}, limit 30 → ${g30.toFixed(1)} frames a second`);
+    // the scene is still warming up through the first three (the rate climbs from one to the next whatever the limit):
+    // no limit again at the end, and the better of the two
+    await page.evaluate(() => { window.__havoc.settings.fpsCap = 'max'; });
+    const gmax2 = await rate(page);
+    console.log(`  game: no limit → ${gmax.toFixed(1)}, limit 60 → ${g60.toFixed(1)}, limit 30 → ${g30.toFixed(1)}, no limit again → ${gmax2.toFixed(1)} frames a second`);
+    gmax = Math.max(gmax, gmax2);
     // the software renderer here may not manage 60 (or even 30): then a limit should just not get in the way
     ok(g30 <= 31.5 && g30 > Math.min(20, gmax * 0.75), 'a 30 limit draws about 30 frames a second (or as many as this machine can)');
     ok(g60 <= 61.5 && (gmax > 45 ? g60 > 40 : g60 > gmax * 0.75), 'a 60 limit draws no more than 60, and doesn\'t slow a machine that can\'t reach it');
