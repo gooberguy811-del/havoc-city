@@ -106,6 +106,29 @@ function hdTextures() {
     for (let k = 0; k < 10; k++) wrapDraw(w, h, R() * w, R() * h, 8, (x, y) => { g.fillStyle = `rgba(10,8,6,${0.05 + R() * 0.08})`; g.beginPath(); g.ellipse(x, y, 2 + R() * 5, 2 + R() * 6, R() * 3, 0, TAU); g.fill(); });
     cracks(g, w, h, 3, 0.3);
   });
+  // ---------- limestone retaining walls, as Perth's hills are full of: rough cream blocks in courses (2.4 m square) ----------
+  const R0 = LOOK.R; LOOK.R = mulberry32(5151); const Rw = LOOK.R;   // its own dice, so the textures above stay as they were
+  TEX.wall = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#8a7d63'; g.fillRect(0, 0, w, h);   // the mortar
+    const CH = 32;
+    for (let y = 0; y < h; y += CH) {
+      const ws = []; let tot = 0; while (tot < w) { const b = 38 + Rw() * 58; ws.push(b); tot += b; }
+      const k = w / tot, off = Rw() * w; let x = 0;
+      for (const b0 of ws) {
+        const b = b0 * k, L = 62 + Rw() * 14, S = 26 + Rw() * 16, H = 40 + Rw() * 9;
+        for (const ox of [0, -w]) {
+          const bx = (off + x) % w + ox;
+          g.fillStyle = `hsl(${H},${S}%,${L}%)`; g.fillRect(bx + 1.5, y + 1.5, b - 3, CH - 3);
+          g.fillStyle = 'rgba(255,250,235,.16)'; g.fillRect(bx + 1.5, y + 1.5, b - 3, 2);
+          g.fillStyle = 'rgba(40,30,18,.18)'; g.fillRect(bx + 1.5, y + CH - 4, b - 3, 2.5);
+        }
+        x += b;
+      }
+    }
+    blotches(g, w, h, 30, '110,95,70', 8, 30, 0.08, 0.2); blotches(g, w, h, 14, '70,72,60', 10, 36, 0.05, 0.12);
+    specks(g, w, h, 7000, 60, 150, 0.22, 1, 2, [1, 0.92, 0.78]); specks(g, w, h, 3000, 200, 255, 0.18, 1, 1.5, [1, 0.97, 0.88]);
+  });
+  LOOK.R = R0;
 }
 // 8 x 8 tiles; each tile is one window bay of one storey. The bottom strip doubles as the roof colour.
 function makeFacade(kind, seed) {

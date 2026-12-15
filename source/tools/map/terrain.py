@@ -4,7 +4,7 @@
 # usage: python3 -I terrain.py osmout tiledir [exaggeration]
 #   reads osmout/built.pkl, osmout/watermask.npy and the zoom-15 Terrarium tiles in tiledir (z_x_y.png)
 #   writes osmout/terrain.pkl, plus pictures to look at: osmout/ter_*.png
-import sys, os, math, pickle, collections, time
+import sys, os, math, pickle, collections, itertools, time
 import numpy as np
 from PIL import Image
 
@@ -232,12 +232,43 @@ for p, q in cross:
 CR = np.array(CR, dtype=np.float64).reshape(-1, 5)
 print('crossings to separate', len(CR), 'took %.1f s' % (time.time() - t0))
 
+# ---------- neighbours: separate ground roads side by side keep within reach of each other's height ----------
+# (otherwise a weakly tied road can drift up a slope and leave the ground between it and its neighbour as a pit)
+NBR, NGC = 24.0, 0.3            # how near, and how far apart in height: 0.3 m per metre between them, plus 0.3 m
+inc = [[] for _ in range(NP)]
+for ei, ids in enumerate(edge_pts):
+    for p in ids: inc[p].append(ei)
+for ei, e in enumerate(EDGES): inc[e[0]].append(ei); inc[e[1]].append(ei)
+nok = [pkind[p] == 0 and not pwet[p] and all(not EX[e][1] and not EDGES[e][4] and EX[e][0] == 0 for e in inc[p]) for p in range(NP)]
+cells = collections.defaultdict(list)
+for p in range(NP):
+    if nok[p]: cells[(int(px[p] // NBR), int(pz[p] // NBR))].append(p)
+PA, PB, PD = [], [], []
+for (cx, cz), lst in cells.items():
+    for ox, oz in ((0, 0), (1, 0), (0, 1), (1, 1), (1, -1)):
+        oth = cells.get((cx + ox, cz + oz))
+        if not oth: continue
+        for ii, p in enumerate(lst):
+            sp = inc[p]
+            for q in (lst[ii + 1:] if (ox, oz) == (0, 0) else oth):
+                dd_ = math.hypot(px[p] - px[q], pz[p] - pz[q])
+                if dd_ < NBR and not any(e in sp for e in inc[q]): PA.append(p); PB.append(q); PD.append(dd_)
+PA = np.array(PA, int); PB = np.array(PB, int); PD = np.array(PD); PLIM = NGC * PD + 0.3
+print('neighbouring road points held together: %d pairs, took %.1f s' % (len(PA), time.time() - t0))
+
 # ---------- solve the heights ----------
 y = T.copy()
 y[(pkind == 2)] = T[pkind == 2] - 9
 y[(pkind == 1)] = T[pkind == 1] + 4
 deg = np.bincount(np.concatenate([si, sj]), minlength=NP).astype(np.float64)
 def project(y, strict):
+    # neighbours (soft: the grade limits below have the last word)
+    if len(PA):
+        dy = y[PB] - y[PA]; ex = np.abs(dy) - PLIM; m = ex > 0
+        if m.any():
+            corr = np.sign(dy[m]) * ex[m] / 2; acc = np.zeros(NP); cnt = np.zeros(NP)
+            np.add.at(acc, PA[m], corr); np.add.at(acc, PB[m], -corr); np.add.at(cnt, PA[m], 1); np.add.at(cnt, PB[m], 1)
+            y += np.where(cnt > 0, acc / np.maximum(cnt, 1), 0)
     # grade limits
     for _ in range(4 if not strict else 12):
         dy = y[sj] - y[si]; lim = sgr * sd; ex = np.abs(dy) - lim
@@ -273,6 +304,9 @@ yu = y[si[CR[:, 0].astype(int)]] * (1 - CR[:, 1]) + y[sj[CR[:, 0].astype(int)]] 
 yl = y[si[CR[:, 2].astype(int)]] * (1 - CR[:, 3]) + y[sj[CR[:, 2].astype(int)]] * CR[:, 3] if len(CR) else np.zeros(0)
 print('solved in %.1f s: grade over the limit on %d segments (worst %.2f m), crossings short of %.0f m: %d (worst %.2f m)' % (
     time.time() - t0, int((over > 0.05).sum()), max(0, over.max()), SEP, int(((yu - yl) < SEP - 0.1).sum()), max(0, (SEP - (yu - yl)).max()) if len(CR) else 0))
+if len(PA):
+    nx_ = np.abs(y[PB] - y[PA]) - PLIM
+    print('neighbours further apart in height than allowed: %d of %d pairs (worst %.2f m over)' % (int((nx_ > 0.1).sum()), len(PA), max(0.0, nx_.max())))
 g0 = pkind == 0
 dev = (y - T)[g0 & ~pwet]
 print('ground roads vs the ground: fill p99 %.1f m, cut p99 %.1f m, |dev| p50 %.2f m' % (np.percentile(dev, 99), -np.percentile(dev, 1), np.percentile(np.abs(dev), 50)))
@@ -281,26 +315,29 @@ for c in range(6): print('  class %d grade p50 %.1f%% p95 %.1f%% max %.1f%%' % (
 for k in np.argsort(-over)[:8]: print('    over the limit: (%.0f, %.0f) class %d kind %d len %.1f m, rise %.2f m, %s' % (px[si[k]], pz[si[k]], scls[k], skind[k], sd[k], dy[k], EDGES[se[k]][5]))
 
 # ---------- cut and fill the ground to meet the roads ----------
-H = NAT.copy(); BW = np.zeros_like(H); BT = np.zeros_like(H); HARD = np.full_like(H, 1e9)
+H = NAT.copy(); HARD = np.full_like(H, 1e9)
+# Each ground road as a whole: a vertex beside it takes the road's height at the nearest point (not the lowest point
+# within reach, which on a steep street is the road 16 m further down, and leaves the footpath standing on a wall).
+# Between different roads the lower one wins, so the ground never comes up through it.
+RH = FOOT + S * 0.75
+BD = np.full_like(H, 1e9); BY = np.zeros_like(H)
 gs = np.nonzero(skind == 0)[0]
-for k in gs:
-    a, b = si[k], sj[k]; ax, az, bx, bz = px[a], pz[a], px[b], pz[b]; ya, yb = y[a], y[b]
-    reach = FOOT + 1.0 + min(40.0, max(6.0, 2.2 * max(abs(ya - T[a]), abs(yb - T[b])))) + S
-    i0 = max(0, int((min(ax, bx) - reach - GX0) // S)); i1 = min(NX, int((max(ax, bx) + reach - GX0) // S) + 1)
-    j0 = max(0, int((min(az, bz) - reach - GZ0) // S)); j1 = min(NZ, int((max(az, bz) + reach - GZ0) // S) + 1)
-    if i0 > i1 or j0 > j1: continue
-    X = GXX[j0:j1 + 1, i0:i1 + 1]; Zg = GZZ[j0:j1 + 1, i0:i1 + 1]
-    dx, dz = bx - ax, bz - az; L2 = dx * dx + dz * dz
-    t = np.clip(((X - ax) * dx + (Zg - az) * dz) / L2, 0, 1); dd = np.hypot(ax + dx * t - X, az + dz * t - Zg)
-    yr = ya + (yb - ya) * t - 0.25
-    hard = dd <= FOOT + S * 0.75
-    nat = NAT[j0:j1 + 1, i0:i1 + 1]
-    bwid = np.clip(2.2 * np.abs(yr - nat), 6.0, 40.0)
-    w = np.where(hard, 1.0, np.clip(1 - (dd - FOOT - S * 0.75) / bwid, 0, 1)); w = w * w * (3 - 2 * w)
-    sub = (slice(j0, j1 + 1), slice(i0, i1 + 1))
-    wet = WET[sub]; w = np.where(wet, 0, w)
-    hv = HARD[sub]; HARD[sub] = np.where(hard & ~wet, np.minimum(hv, yr), hv)
-    better = w > BW[sub]; BT[sub] = np.where(better, yr, BT[sub]); BW[sub] = np.where(better, w, BW[sub])
+for e_, run in itertools.groupby(gs, key=lambda k: se[k]):
+    subs = []
+    for k in run:
+        a, b = si[k], sj[k]; ax, az, bx, bz = px[a], pz[a], px[b], pz[b]; ya, yb = y[a], y[b]
+        i0 = max(0, int((min(ax, bx) - RH - S - GX0) // S)); i1 = min(NX, int((max(ax, bx) + RH + S - GX0) // S) + 1)
+        j0 = max(0, int((min(az, bz) - RH - S - GZ0) // S)); j1 = min(NZ, int((max(az, bz) + RH + S - GZ0) // S) + 1)
+        if i0 > i1 or j0 > j1: continue
+        X = GXX[j0:j1 + 1, i0:i1 + 1]; Zg = GZZ[j0:j1 + 1, i0:i1 + 1]
+        dx, dz = bx - ax, bz - az; L2 = dx * dx + dz * dz
+        t = np.clip(((X - ax) * dx + (Zg - az) * dz) / L2, 0, 1); dd = np.hypot(ax + dx * t - X, az + dz * t - Zg)
+        sub = (slice(j0, j1 + 1), slice(i0, i1 + 1)); subs.append(sub)
+        m = dd < BD[sub]; BD[sub] = np.where(m, dd, BD[sub]); BY[sub] = np.where(m, ya + (yb - ya) * t - 0.25, BY[sub])
+    for sub in subs:   # this road done: into HARD, and clear the scratch for the next
+        if BD[sub].min() >= 1e8: continue
+        hard = (BD[sub] <= RH) & ~WET[sub]
+        HARD[sub] = np.where(hard, np.minimum(HARD[sub], BY[sub]), HARD[sub]); BD[sub] = 1e9
 # the corrections spread into the blocks between the roads (a screened Laplace), so a block sits with its streets
 FIX = (HARD < 1e8) | WET
 D = np.where(HARD < 1e8, HARD - NAT, 0.0).astype(np.float32)

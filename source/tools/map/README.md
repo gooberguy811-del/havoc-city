@@ -69,11 +69,17 @@ Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
   Centre (15 m), Crown (12 m) and Perth Airport's terminals.
 - **Roads.** Every road gets its own smooth height profile: it follows the ground, keeps to a grade limit for its class,
   and where OpenStreetMap says one road is a bridge (`bridge=*`, with `layer`) or a tunnel (`tunnel=yes`) it stays at
-  least 7 m (surface to surface) above or below whatever it crosses. Then the ground is cut and filled to meet the roads.
-  Roads on different layers only join where OpenStreetMap joins them, so traffic and the GPS never jump between a
-  bridge and the road under it.
+  least 7 m (surface to surface) above or below whatever it crosses. Separate ground roads within 24 m of each other
+  (not sharing a junction) are held to within 0.3 m of height per metre between them, plus 0.3 m, so a weakly tied road
+  can't drift up a slope and leave a pit beside its neighbour; the grade limits still have the last word (90 of 109,390
+  such pairs end up further apart). Roads on different layers only join where OpenStreetMap joins them, so traffic and
+  the GPS never jump between a bridge and the road under it.
+- **Ground under the roads.** Each ground vertex within the footpath plus 7.5 m of a road is pinned 0.25 m below the
+  road's height at its nearest point (not the lowest point within reach, which on a steep street is the road 16 m
+  further down and leaves the footpath standing on a wall). Where two different roads reach the same vertex, the lower
+  one wins, so the ground never comes up through a road. The pinned corrections spread into the blocks between.
 - **Output.** The ground in 0.1 m steps (each predicted from its neighbours) and every road node's and edge's heights.
-  Version 2 is 3,978,281 bytes deflated (a 5,318,573-byte JS file).
+  Version 2 is 3,815,249 bytes deflated (a 5,101,195-byte JS file).
 
 ## Projection
 

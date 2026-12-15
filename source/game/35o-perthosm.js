@@ -422,6 +422,15 @@ function osmGroundMeshes(W, L, add) {
   };
   // a kerb or a road's edge drops this far: to the ground beside it where that's lower (no footpath in mid-air)
   const drop = (x, y, z, d) => TR ? Math.min(12, Math.max(d, y - terH(x, z) + 0.15)) : d;
+  // the outer edge p..q (road stations sp..sq) dropped to the ground: a kerb of the same stuff when it's shallow, a limestone
+  // retaining wall (blocks level, 2.4 m to the texture) once it's deeper than a kerb; `left`: which way it faces
+  const wallDown = (B, p, q, sp, sq, d0, left, dv = 0.17) => {
+    const dp = drop(p[0], p[1], p[2], d0), dq = drop(q[0], q[1], q[2], d0), deep = Math.max(dp, dq) > d0 + 0.15;
+    const Wl = deep ? A.get('wall', p[0], p[2]) : B;
+    const top = (r, s) => deep ? [r[0], r[1], r[2], s / 2.4, r[1] / 2.4] : r, bot = (r, s, d) => deep ? [r[0], r[1] - d, r[2], s / 2.4, (r[1] - d) / 2.4] : [r[0], r[1] - d, r[2], r[3], r[4] + dv];
+    const a1 = top(p, sp), b1 = bot(p, sp, dp), a2 = top(q, sq), b2 = bot(q, sq, dq);
+    if (left) { t3(Wl, a1, b1, a2, true); t3(Wl, a2, b1, b2, true); } else { t3(Wl, a1, a2, b1, true); t3(Wl, a2, b2, b1, true); }
+  };
   // road strips, in pieces short enough to follow the road's rise and fall
   for (const e of E) {
     if (e.hill) continue;
@@ -432,19 +441,16 @@ function osmGroundMeshes(W, L, add) {
     const lift = 0.01 + (e.id % 3) * 0.002, B = A.get('road', (a.x + b.x) / 2, (a.z + b.z) / 2);
     const skirt = TR && !e.tk && (e.cls >= 4 || e.len < 8), Sk = skirt ? A.get('asph', (a.x + b.x) / 2, (a.z + b.z) / 2) : null;
     const c0 = Math.min(ap, am), c1 = e.len - Math.min(bp, bm), F = rungs(e, c0, c1);
-    let pL = null, pR = null;
+    let pL = null, pR = null, psl = 0, psr = 0;
     for (let k = 0; k < F.length; k++) {
       const f = c1 > c0 ? (F[k] - c0) / (c1 - c0) : k ? 1 : 0, sl = ap + (e.len - bp - ap) * f, sr = am + (e.len - bm - am) * f;
       const lx = a.x + ux * sl + nx * hw, lz = a.z + uz * sl + nz * hw, rx = a.x + ux * sr - nx * hw, rz = a.z + uz * sr - nz * hw;
       const Lp = [lx, yS(e, sl, lx, lz) + lift, lz, 1, sl / 8], Rp = [rx, yS(e, sr, rx, rz) + lift, rz, 0, sr / 8];
       if (k) {
         t3(B, pR, pL, Lp); t3(B, pR, Lp, Rp);
-        if (skirt) {   // no footpath: the edge of the road drops to the ground beside it
-          const dn = q => [q[0], q[1] - drop(q[0], q[1], q[2], 0.7), q[2], q[3], q[4] + 0.09];
-          t3(Sk, pL, dn(pL), Lp, true); t3(Sk, Lp, dn(pL), dn(Lp), true); t3(Sk, pR, Rp, dn(pR), true); t3(Sk, Rp, dn(Rp), dn(pR), true);
-        }
+        if (skirt) { wallDown(Sk, pL, Lp, psl, sl, 0.7, true, 0.09); wallDown(Sk, pR, Rp, psr, sr, 0.7, false, 0.09); }   // no footpath: the road's edge drops to the ground beside it
       }
-      pL = Lp; pR = Rp;
+      pL = Lp; pR = Rp; psl = sl; psr = sr;
     }
   }
   // junction patches, and the zebra crossings and stop lines where there are lights
@@ -494,15 +500,15 @@ function osmGroundMeshes(W, L, add) {
     if (e.cls >= 4 || e.br || e.tk || e.hill || e.len < 8) continue;
     const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), F = rungs(e, -2, e.len + 2);
     for (const sd of [1, -1]) {
-      const i0 = hw * sd, i1 = (hw + 2.4) * sd; let pi = null, po = null;
+      const i0 = hw * sd, i1 = (hw + 2.4) * sd; let pi = null, po = null, ps = 0;
       for (let k = 0; k < F.length; k++) {
         const s1 = F[k], x = a.x + ux * s1, z = a.z + uz * s1, y = yE(e, s1) + 0.006, xi = x + nx * i0, zi = z + nz * i0, xo = x + nx * i1, zo = z + nz * i1;
         const In = [xi, JS ? yS(e, s1, xi, zi) + 0.006 : y, zi, xi / 3, zi / 3], Out = [xo, JS ? yS(e, s1, xo, zo) + 0.006 : y, zo, xo / 3, zo / 3];
         if (k) {
           t3(B, pi, po, Out); t3(B, pi, Out, In);
-          if (TR) { const dn = q => [q[0], q[1] - drop(q[0], q[1], q[2], 0.5), q[2], q[3], q[4] + 0.17]; if (sd > 0) { t3(B, po, dn(po), Out, true); t3(B, Out, dn(po), dn(Out), true); } else { t3(B, po, Out, dn(po), true); t3(B, Out, dn(Out), dn(po), true); } }
+          if (TR) wallDown(B, po, Out, ps, s1, 0.5, sd > 0);
         }
-        pi = In; po = Out;
+        pi = In; po = Out; ps = s1;
       }
     }
   }
@@ -530,8 +536,9 @@ function osmGroundMeshes(W, L, add) {
   // these lie on the ground plane, so far off they're nudged in the depth buffer rather than in height
   const off = (mat, f) => { const m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f * 2; return m; };
   W.osmMats = W.osmMats || { grass: off(WMAT.grass, 3), sand: off(WMAT.sand, 2.5), lot: off(WMAT.lot, 2), dirt: off(WMAT.dirt, 2.8), side: off(WMAT.side, 1.5), road: off(WMAT.road, 0.5), asph: off(WMAT.asph, 0), mark: off(WMAT.mark, -0.5) };
+  W.osmMats.wall = W.osmMats.wall || new THREE.MeshStandardMaterial({ map: TEX.wall || TEX.side, color: C('#f2ede2'), roughness: 0.93 });
   if (TR) { W.osmMats.deck = W.osmMats.deck || terDeckMats(); for (const ly of ['deck', 'tube', 'lamp']) add(A.geos(ly), W.osmMats.deck[ly], ly === 'deck'); }
-  for (const ly of ['grass', 'sand', 'lot', 'dirt', 'side', 'road', 'asph', 'mark']) add(A.geos(ly), W.osmMats[ly]);
+  for (const ly of ['grass', 'sand', 'lot', 'dirt', 'side', 'road', 'asph', 'mark', 'wall']) add(A.geos(ly), W.osmMats[ly]);
 }
 
 // ---------- footpath loops for the people: along each side of the streets ----------
