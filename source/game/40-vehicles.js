@@ -124,6 +124,55 @@ class Vehicle {
     }
   }
 }
+// The side of a ramp, a podium, a raised road's retaining wall: where the ground under a corner of the car (or the middle
+// of a side, or the middle) has gone up by a step since the last frame, it's a wall, not a slope to climb. The step is
+// found by halving the way that point moved until the gap is a few centimetres: a slope's rise shrinks with the gap, a
+// step's doesn't (however fast the car went, however long the frame). The car is pushed back out the way the wall faces and
+// loses the speed it had into it, so it hits it or scrapes along it instead of popping up on top. Steps up to 0.45 m (kerbs)
+// are still climbed, and so is a step from one road onto another (on Perth's narrow divided roads the two halves overlap
+// where traffic drives, and the lanes would otherwise be blocked).
+const CFH = [1, 1, 1, -1, -1, 1, -1, -1, 0, 1, 0, -1, 0, 0], _cft = new Float64Array(28), CF_STEP = 0.45;
+const cfH = (x, z, y) => { if (W.ter) TER.hit = -1; const g = heightAt(x, z, y); _cfHit = W.ter ? TER.hit : -1; return g; };   // and what it is (35r-relief.js: 0 a road)
+let _cfHit = -1;
+function carFaceHit(v, dt) {
+  if (v !== G.player && (v.x - camera.position.x) ** 2 + (v.z - camera.position.z) ** 2 > 14400) { v._cfOk = false; return; }   // only near enough to see
+  const fx = Math.sin(v.h), fz = Math.cos(v.h), rx = -fz, rz = fx, a0 = v.front - 0.15, a1 = v.rear + 0.15, s = Math.max(0.2, (v.cr || 0.9) - 0.1);
+  const P = v._cfp || (v._cfp = new Float64Array(28)), ok = v._cfOk, y = v.y;
+  let hit = -1, hx = 0, hz = 0, wx = 0, wz = 0, wy = 0;
+  for (let k = 0; k < 7; k++) {
+    const a = CFH[k * 2] > 0 ? a0 : CFH[k * 2] < 0 ? a1 : 0, b = CFH[k * 2 + 1] * s, x = v.x + fx * a + rx * b, z = v.z + fz * a + rz * b, g = cfH(x, z, y), o = k * 4;
+    _cft[o] = x; _cft[o + 1] = z; _cft[o + 2] = g; _cft[o + 3] = _cfHit;
+    if (!ok || g < y + CF_STEP) continue;
+    let lx = P[o], lz = P[o + 1], lg = P[o + 2], lh = P[o + 3], ux = x, uz = z, ug = g, uh = _cfHit;
+    const d = Math.hypot(ux - lx, uz - lz);
+    if (d > 6 || ug - lg < CF_STEP) continue;   // a jump across the map (a respawn), or nothing like a step
+    for (let it = 0; it < 6 && Math.hypot(ux - lx, uz - lz) > 0.05; it++) {
+      const mx = (lx + ux) / 2, mz = (lz + uz) / 2, mg = cfH(mx, mz, y), mh = _cfHit;
+      if (mg - lg >= ug - mg) { ux = mx; uz = mz; ug = mg; uh = mh; } else { lx = mx; lz = mz; lg = mg; lh = mh; }
+    }
+    if (ug - lg > CF_STEP && Math.hypot(ux - lx, uz - lz) <= 0.06 && !(lh === 0 && uh === 0)) { hit = k; hx = x; hz = z; wx = (lx + ux) / 2; wz = (lz + uz) / 2; wy = (lg + ug) / 2; break; }
+  }
+  if (hit < 0) { P.set(_cft); v._cfOk = true; return; }
+  // which way the wall faces: look round the spot where the step was found; the low side is out (else back the way that point came)
+  let nx = 0, nz = 0;
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, cx = Math.cos(a), cz = Math.sin(a); if (heightAt(wx + cx * 0.3, wz + cz * 0.3, y) < wy) { nx += cx; nz += cz; } }
+  let nl = Math.hypot(nx, nz);
+  if (nl < 0.5) { nx = P[hit * 4] - hx; nz = P[hit * 4 + 1] - hz; nl = Math.hypot(nx, nz); }
+  if (nl < 1e-6) { nx = -v.vx; nz = -v.vz; nl = Math.hypot(nx, nz) || 1; }
+  nx /= nl; nz /= nl;
+  const pen = (wx - hx) * nx + (wz - hz) * nz + 0.03;   // out of the wall the way it faces (sliding along it is fine)
+  if (pen > 0) { v.x += nx * pen; v.z += nz * pen; hx += nx * pen; hz += nz * pen; }
+  v.ghF = null; v.wallT = GT;
+  // then the same knock as off a wall box (collideStatic): the speed into the wall goes, and the car turns away along it
+  const ox = hx - v.x, oz = hz - v.z, vn = (v.vx + v.av * oz) * nx + (v.vz - v.av * ox) * nz;
+  if (vn < 0) {
+    const rn = oz * nx - ox * nz, Im = v.inertia / v.mass, j = -1.1 * vn / (1 + rn * rn / Im);
+    v.vx += nx * j; v.vz += nz * j; v.av += clamp(rn * j / Im * 0.6, -4, 4);
+    const tx = -nz, tz = nx, vt = v.vx * tx + v.vz * tz; v.vx -= tx * vt * 0.1; v.vz -= tz * vt * 0.1;   // and scraping along it costs a little
+    if (j > 4) vehicleImpact(v, j * 0.8, hx, y + 0.5, hz);
+    if (v === G.player && j > 15) crashCam(j, hx, hz);
+  }
+}
 // what a car comes down on: the ground, or the top of whatever it's over (a roof, a container, a crate); the box it's
 // standing on is kept in _vRoofB so a hard landing can go through a roof (roofSmash)
 const _vgb = []; let _vRoofB = null;
@@ -221,6 +270,7 @@ function stepVehicle(v, dt) {
   }
   v.vf = vf;
   v.h += v.av * dt; v.x += v.vx * dt; v.z += v.vz * dt;
+  if (v.onGround && !v.tumble && !v.flipped && !v.jetOn) carFaceHit(v, dt); else v._cfOk = false;
   if (TB && TB.thrusters && !v.onGround && W.bounds) {   // the edge walls are low, so a flying Roadster gets an invisible ceiling-high fence
     const B = W.bounds, m = 4;
     if (v.x < B.x0 + m) { v.x = B.x0 + m; v.vx = Math.max(0, v.vx); } else if (v.x > B.x1 - m) { v.x = B.x1 - m; v.vx = Math.min(0, v.vx); }

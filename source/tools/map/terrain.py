@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 OUT, TD = sys.argv[1], sys.argv[2]
-EXAG = float(sys.argv[3]) if len(sys.argv) > 3 else 2.4
+EXAG = float(sys.argv[3]) if len(sys.argv) > 3 else 1.5
 t0 = time.time()
 d = pickle.load(open(OUT + '/built.pkl', 'rb'))
 X0, X1, Z0, Z1 = d['bounds']; LAT0, LON0, MLAT, MLON = d['origin']
@@ -63,7 +63,7 @@ def list_holes():
 list_holes()
 MOS[bad] = np.nan
 # big buildings: in places the source sees roofs, not ground (SRTM where there's no LiDAR), so an airport terminal or a
-# warehouse would stand up as a hill, and 2.4x makes it a big one. Their footprints, and 15 m round them, are cut out
+# warehouse would stand up as a hill, and the exaggeration makes it a big one. Their footprints, and 15 m round them, are cut out
 # and filled from the ground round them like any other hole.
 from PIL import ImageDraw
 def to_px(x, z):
@@ -88,7 +88,7 @@ for _ in range(64):
         for dx in (0, 1, 2):
             v = P[dy:dy + MOS.shape[0], dx:dx + MOS.shape[1]]; ok = ~np.isnan(v); acc[ok] += v[ok]; cnt[ok] += 1
     fill = m & (cnt > 0); MOS[fill] = acc[fill] / cnt[fill]
-# how much the biggest roof-hills came down (raw metres, before the 2.4x)
+# how much the biggest roof-hills came down (raw metres, before the exaggeration)
 drop = []
 for b in BIG:
     px, py = to_px(b[3], b[4]); px, py = int(px), int(py)
@@ -254,7 +254,17 @@ for (cx, cz), lst in cells.items():
                 dd_ = math.hypot(px[p] - px[q], pz[p] - pz[q])
                 if dd_ < NBR and not any(e in sp for e in inc[q]): PA.append(p); PB.append(q); PD.append(dd_)
 PA = np.array(PA, int); PB = np.array(PB, int); PD = np.array(PD); PLIM = NGC * PD + 0.3
-print('neighbouring road points held together: %d pairs, took %.1f s' % (len(PA), time.time() - t0))
+# the two halves of a divided road (same name, side by side, running the same way) are held much closer: 0.06 m per metre
+# between them, plus 0.25 m, so the median is a kerb rather than a retaining wall
+NSC = 0.06
+pdir = {}
+for ei, ids in enumerate(edge_pts):
+    e = EDGES[ei]; A, B = NODES[e[0]], NODES[e[1]]; L = math.hypot(B[0] - A[0], B[1] - A[1]) or 1.0
+    for p in ids: pdir[p] = ((B[0] - A[0]) / L, (B[1] - A[1]) / L, e[5])
+SPL = np.array([bool(a in pdir and b in pdir and pdir[a][2] and pdir[a][2] == pdir[b][2] and abs(pdir[a][0] * pdir[b][0] + pdir[a][1] * pdir[b][1]) > 0.94)
+                for a, b in zip(PA.tolist(), PB.tolist())], bool) if len(PA) else np.zeros(0, bool)
+if len(PA): PLIM = np.where(SPL, NSC * PD + 0.25, PLIM)
+print('neighbouring road points held together: %d pairs (%d of them the two halves of a divided road), took %.1f s' % (len(PA), int(SPL.sum()), time.time() - t0))
 
 # ---------- solve the heights ----------
 y = T.copy()
@@ -306,7 +316,8 @@ print('solved in %.1f s: grade over the limit on %d segments (worst %.2f m), cro
     time.time() - t0, int((over > 0.05).sum()), max(0, over.max()), SEP, int(((yu - yl) < SEP - 0.1).sum()), max(0, (SEP - (yu - yl)).max()) if len(CR) else 0))
 if len(PA):
     nx_ = np.abs(y[PB] - y[PA]) - PLIM
-    print('neighbours further apart in height than allowed: %d of %d pairs (worst %.2f m over)' % (int((nx_ > 0.1).sum()), len(PA), max(0.0, nx_.max())))
+    print('neighbours further apart in height than allowed: %d of %d pairs (worst %.2f m over); divided roads: %d of %d (worst %.2f m over)' % (
+        int((nx_ > 0.1).sum()), len(PA), max(0.0, nx_.max()), int((nx_[SPL] > 0.1).sum()), int(SPL.sum()), max(0.0, nx_[SPL].max()) if SPL.any() else 0.0))
 g0 = pkind == 0
 dev = (y - T)[g0 & ~pwet]
 print('ground roads vs the ground: fill p99 %.1f m, cut p99 %.1f m, |dev| p50 %.2f m' % (np.percentile(dev, 99), -np.percentile(dev, 1), np.percentile(np.abs(dev), 50)))

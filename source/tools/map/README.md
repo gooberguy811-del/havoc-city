@@ -21,7 +21,7 @@ mkdir -p out
 python3 -I parse.py Perth.osm.gz out/perth.pkl
 python3 -I build.py out/perth.pkl ../../game/35d-perth-data.js out
 python3 -I fill.py out out/perth.pkl
-python3 -I terrain.py out tiles 2.4
+python3 -I terrain.py out tiles 1.5
 python3 -I encode.py out ../../game/35o-perth-osm-data.js
 python3 -I landmarks.py out/perth.pkl out
 ```
@@ -45,8 +45,9 @@ Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
 `terrain.py` turns the heights into ground the game can drive on:
 
 - **Heights.** Zoom-15 Terrain Tiles (about 4.8 m a pixel here), which around Perth come from Geoscience Australia's 5 m
-  LiDAR DEM. They are sampled onto a 10 m grid, smoothed, and multiplied by 2.4 (the last argument) so the city's real
-  hills (Kings Park, Mt Lawley, the coastal dunes) read as hills from a car. Water stays exactly where the water mask
+  LiDAR DEM. They are sampled onto a 10 m grid, smoothed, and multiplied by 1.5 (the last argument) so the city's real
+  hills (Kings Park, Mt Lawley, the coastal dunes) read as hills from a car. (Version 55 used 2.4, which players found
+  too much: steep streets stood on tall retaining walls, and the two halves of divided roads metres apart.) Water stays exactly where the water mask
   puts it, at -2.5 m. The grid runs east under the start of the hand-made Darling Scarp (`35h-hills.js`) so the two
   blend; the scarp itself is not replaced.
 - **Holes.** Pixels with no data, or absurd values, are filled from their neighbours. On the 2026-12-08 tiles that was
@@ -62,24 +63,26 @@ Without `terrain.pkl`, `encode.py` writes version 1 (a flat map), as before.
   | 3–6 | under 25 m² each | | | West Perth, East Perth, Perth City, Crawley, Dalkeith, Scarborough |
 
   The rest (519 areas in all) are one or two pixels. South Perth and Como had none on these tiles.
-- **Roofs.** In places the tiles see roofs rather than the ground (SRTM, where there's no LiDAR), and 2.4x would turn
+- **Roofs.** In places the tiles see roofs rather than the ground (SRTM, where there's no LiDAR), and exaggerating them would turn
   an airport terminal or a CBD tower block into a hill. Every building of 1,500 m² or more is cut out of the heights
   (with 15 m round it) and filled from the ground round it, like a hole. Of 2,477 such buildings, 174 came down more
-  than 3 m (real metres, before the 2.4x); the biggest were in the CBD (up to 21 m, Central Park 15 m), QEII Medical
+  than 3 m (real metres, before the exaggeration); the biggest were in the CBD (up to 21 m, Central Park 15 m), QEII Medical
   Centre (15 m), Crown (12 m) and Perth Airport's terminals.
 - **Roads.** Every road gets its own smooth height profile: it follows the ground, keeps to a grade limit for its class,
   and where OpenStreetMap says one road is a bridge (`bridge=*`, with `layer`) or a tunnel (`tunnel=yes`) it stays at
   least 7 m (surface to surface) above or below whatever it crosses. Separate ground roads within 24 m of each other
   (not sharing a junction) are held to within 0.3 m of height per metre between them, plus 0.3 m, so a weakly tied road
-  can't drift up a slope and leave a pit beside its neighbour; the grade limits still have the last word (90 of 109,390
-  such pairs end up further apart). Roads on different layers only join where OpenStreetMap joins them, so traffic and
+  can't drift up a slope and leave a pit beside its neighbour. The two halves of a divided road (the same name, side by
+  side, running the same way: 33,201 of the 109,390 pairs) are held much closer, 0.06 m per metre plus 0.25 m, so the
+  median is a kerb, not a retaining wall. The grade limits still have the last word (258 pairs end up further apart,
+  214 of them halves of a divided road, the worst by 1.04 m). Roads on different layers only join where OpenStreetMap joins them, so traffic and
   the GPS never jump between a bridge and the road under it.
 - **Ground under the roads.** Each ground vertex within the footpath plus 7.5 m of a road is pinned 0.25 m below the
   road's height at its nearest point (not the lowest point within reach, which on a steep street is the road 16 m
   further down and leaves the footpath standing on a wall). Where two different roads reach the same vertex, the lower
   one wins, so the ground never comes up through a road. The pinned corrections spread into the blocks between.
 - **Output.** The ground in 0.1 m steps (each predicted from its neighbours) and every road node's and edge's heights.
-  Version 2 is 3,815,249 bytes deflated (a 5,101,195-byte JS file).
+  Version 2 is 3,624,189 bytes deflated (a 4,846,447-byte JS file).
 
 ## Projection
 
