@@ -51,7 +51,7 @@ function terRoads(W) {
   terTunnels(W);
   for (let i = 0; i < D.ne; i++) {
     const e = E[i], A = N[e.a], B = N[e.b]; if (e.len < 0.05) continue;
-    const kind = e.tk = D.tun[i] && !e.openCut ? 2 : e.br || e.wet ? 1 : 0;
+    const kind = e.tk = D.tun[i] && !e.openCut ? 2 : e.br || e.wet || e.ovp ? 1 : 0;
     ents.push({ e: i, ax: A.x, az: A.z, ux: (B.x - A.x) / e.len, uz: (B.z - A.z) / e.len, len: e.len, kind, lim: kind ? hw + TER_DECK : TER_FOOT, y: 0 });
   }
   // dead ends: a turning circle, as big as the buildings round it allow (not where the map just cuts a road off)
@@ -265,6 +265,30 @@ function terTunnels(W) {
     for (let k = 0; k <= K; k++) { const o = -half + 2 * half * k / K, x = m.x - m.uz * o + m.ux * 3, z = m.z + m.ux * o + m.uz * 3; m.top.push(Math.max(m.y + roofTop + 0.4, terH(x, z) + 0.4)); }
   }
   for (const [i, s0, s1] of cuts) if (s1 - s0 > 0.1) terCut(i, s0, s1, TER_FOOT + 7.5);
+  terOverpasses(W, cuts);
+}
+// A street on the ground across a tunnel's open approach, well up over it (Fitzgerald and Lord Streets over the Graham
+// Farmer cuttings): it becomes an overpass, a deck with parapets, so the cutting runs on under it to the mouth. As a
+// street on the ground its kerbs dropped to the floor of the cutting, a wall right across the freeway.
+function terOverpasses(W, cuts) {
+  const T = TER, D = T.D, E = W.edges, N = W.nodes, hw = W.hw, pts = [], reach = 2 * hw + TER_TW;
+  for (const [i, s0, s1] of cuts) {
+    const e = E[i], A = N[e.a], B = N[e.b];
+    for (let s = s0; s <= s1 + 1e-6; s += 2) { const f = s / e.len; pts.push([A.x + (B.x - A.x) * f, A.z + (B.z - A.z) * f, terEdgeY(i, s)]); }
+  }
+  if (!pts.length) return;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  for (let q = 0; q < D.ne; q++) {
+    const e = E[q]; if (D.tun[q] || e.br || e.wet || e.hill || e.len < 0.05) continue;
+    const A = N[e.a], B = N[e.b];
+    if (Math.max(A.x, B.x) < x0 - reach || Math.min(A.x, B.x) > x1 + reach || Math.max(A.z, B.z) < z0 - reach || Math.min(A.z, B.z) > z1 + reach) continue;
+    const ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len;
+    for (const p of pts) {
+      const px = p[0] - A.x, pz = p[1] - A.z, t = clamp(px * ux + pz * uz, 0, e.len);
+      if (Math.hypot(px - ux * t, pz - uz * t) < reach && terEdgeY(q, t) - p[2] > TER_DK + 4.5) { e.ovp = 1; break; }
+    }
+  }
 }
 
 // the bridges: which edges of each deck get a parapet, where the piers go
