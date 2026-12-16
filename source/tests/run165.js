@@ -55,10 +55,12 @@ async function open(browser, dir, web) {
   const { page, errs, asked } = await open(browser, `${SP}/${DIR}`, false);
   await page.evaluate(s => { const H = window.__havoc; Object.assign(H.settings, s); H.saveSettings(); }, { map: 'metro', quality: 'medium', trafficDensity: 30, pedDensity: 60, police: 'off', mode: 'god', time: 'day', weather: 'clear', potato: 'off' });
   await page.reload(); await sleep(1500);
+  // every message the loading screen shows (read from beside the page, the file comes in faster than a poll would see)
+  await page.evaluate(() => { const l = document.querySelector('#loading'); window.__said = []; new MutationObserver(() => { if (!l.hidden && window.__said[window.__said.length - 1] !== l.textContent) window.__said.push(l.textContent); }).observe(l, { childList: true, characterData: true, subtree: true, attributes: true }); });
   const t0 = Date.now(); await page.click('#playBtn');
-  const said = new Set();
-  for (let i = 0; i < 1200; i++) { const s = await page.evaluate(() => { const l = document.querySelector('#loading'); return l.hidden ? '' : l.textContent; }); if (s) said.add(s); if (await page.evaluate(() => !!(window.__havoc.G && window.__havoc.G.player) && document.querySelector('#loading').hidden)) break; await sleep(250); }
+  for (let i = 0; i < 1200; i++) { if (await page.evaluate(() => !!(window.__havoc.G && window.__havoc.G.player) && document.querySelector('#loading').hidden)) break; await sleep(250); }
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  const said = await page.evaluate(() => window.__said);
   ok([...said].some(s => /Downloading Perth Metro/.test(s)), 'Drive on Perth Metro shows it downloading ' + JSON.stringify([...said]));
   ok(asked.length === 0, 'the data came from beside the page, not the website');
   await page.addStyleTag({ content: '#help{display:none!important}' });
@@ -79,8 +81,13 @@ async function open(browser, dir, web) {
   // the freeway: on the Narrows deck
   const spot = async n => { await page.evaluate(n => { const H = window.__havoc, s = H.spawnSpots().find(q => q.name === n); H.spawnGo(s); }, n); await gwait(3); };
   await spot('Narrows southbound');
-  const nar = await page.evaluate(() => { const H = window.__havoc, P = H.G.player, y = H.heightAt(P.x, P.z, P.y); return { y: +P.y.toFixed(2), deck: +y.toFixed(2), hit: H.TER.hit, ground: +H.terH(P.x, P.z).toFixed(2) }; });
-  ok(nar.hit === 1 && Math.abs(nar.y - nar.deck) < 0.3 && nar.deck - nar.ground > 4, 'at the Narrows the car sits on the bridge deck, over the river ' + JSON.stringify(nar));
+  // the spot is where the deck leaves the north shore; the river is under it a little way on
+  const nar = await page.evaluate(() => {
+    const H = window.__havoc, P = H.G.player, y = H.heightAt(P.x, P.z, P.y), hit = H.TER.hit; let over = 0, gap = 0;
+    for (let r = 40; r <= 240; r += 40) for (let k = 0; k < 48; k++) { const x = P.x + Math.sin(k * Math.PI / 24) * r, z = P.z + Math.cos(k * Math.PI / 24) * r, d = H.heightAt(x, z, P.y + 3); if (H.TER.hit === 1 && H.waterAt(x, z, 0) && d - H.terH(x, z) > 6) { over++; gap = Math.max(gap, d - H.terH(x, z)); } }
+    return { y: +P.y.toFixed(2), deck: +y.toFixed(2), hit, over, gap: +gap.toFixed(1) };
+  });
+  ok(nar.hit === 1 && Math.abs(nar.y - nar.deck) < 0.3 && nar.over > 3, 'at the Narrows you start on the bridge deck, and it carries on over the river ' + JSON.stringify(nar));
   await page.screenshot({ path: OUT + 'r165-narrows.jpg', quality: 80 });
   // the shopfronts stream in around you in the city
   await spot('Forrest Place');
