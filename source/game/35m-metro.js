@@ -363,7 +363,8 @@ function perthSite(root,name,x,y,z,angle=0){
   const g=cv.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,768,cv.height);
   if(paint)paint(g);else{g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';g.font='bold '+Math.round(cv.height*.62)+'px Arial';g.fillText(label,384,cv.height*.52,724)}
   const map=new T.CanvasTexture(cv);map.encoding=T.sRGBEncoding;map.anisotropy=4;
-  const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));o.position.set(x,y,z);o.rotation.y=a;group.add(o)
+  // drawn in front of the board it's on: with bloom the depth buffer is coarse, and 3 cm apart made stripes
+  const o=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4}));o.position.set(x,y,z);o.rotation.y=a;group.add(o)
  }
  function finish(){
   const g=new T.BufferGeometry();
