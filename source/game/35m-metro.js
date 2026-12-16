@@ -1,12 +1,13 @@
 // Perth Metro (Beta): the whole metro area, Fremantle to Midland and up into the hills, built from OpenStreetMap the same
 // way as Perth (the map and its landmarks were made by a player). It uses the game's roads, collisions, jobs and vehicle
-// physics; this file adds the nearby shopfronts, the road closures and the edge of the map, and its landmarks.
+// physics; this file adds the nearby shopfronts (their names and colours as the map's maker made them), the road closures and the
+// edge of the map, and its landmarks.
 // Its data (11 MB) is a file of its own, perth-metro.js, fetched only when the map is chosen: from beside the page (the
 // website, the claude.ai page, a copy in a folder) or else from the website (the single downloaded Havoc-City.html).
 let PERTH_METRO = null, METRO_DATA = null, METRO_LOADING = null;
 const METRO_FILE = 'perth-metro.js', METRO_WEB = 'https://gooberguy811-del.github.io/havoc-city/';
 // the file's format is v: 1; a change that older copies of the game can't read goes in a new file name, as the single
-// downloaded Havoc-City.html always fetches the website's copy
+// downloaded Havoc-City.html always fetches the website's copy (names, beside the shops, came later: older copies skip it)
 window.havocMapData = d => { if (d && d.id === 'metro' && d.v === 1 && d.osm && !METRO_DATA) { METRO_DATA = d; PERTH_METRO = d.osm; } };
 function metroLoad(say) {
   if (METRO_DATA) return Promise.resolve(true);
@@ -31,28 +32,6 @@ function metroLoad(say) {
     METRO_LOADING = null; return ok;
   })();
   return METRO_LOADING;
-}
-// shop signs: a generic name for the kind of shop (no real shop names), the same for a shop every time
-const METRO_SIGNS = {
-  restaurant: ['Restaurant', 'Bistro', 'Kitchen', 'Grill House', 'Trattoria', 'Noodle House', 'Thai Kitchen', 'Dumplings', 'Curry House', 'Tapas'],
-  cafe: ['Cafe', 'Espresso Bar', 'Coffee House', 'Corner Cafe', 'Brew Bar', 'Roasters', 'Coffee'], coffee: ['Coffee', 'Roasters'],
-  fast_food: ['Burgers', 'Fried Chicken', 'Pizza', 'Kebabs', 'Fish & Chips', 'Tacos', 'Sushi', 'Chicken Shop', 'Hot Dogs', 'Noodle Bar'],
-  clothes: ['Fashion', 'Boutique', 'Clothing', 'Apparel', 'Menswear', 'Outfitters', 'Denim'], hairdresser: ['Hair Studio', 'Barber', 'Salon', 'Cuts'],
-  supermarket: ['Supermarket', 'Grocer', 'Fresh Market', 'Foodstore'], bar: ['Bar', 'Cocktail Bar', 'Wine Bar', 'Small Bar'],
-  alcohol: ['Bottle Shop', 'Liquor', 'Cellars'], wine: ['Cellars'], beauty: ['Beauty', 'Nails', 'Day Spa', 'Lashes'], pub: ['Hotel', 'Tavern', 'Pub', 'Brewhouse'],
-  fuel: ['Fuel', 'Service Station'], convenience: ['Convenience', 'Corner Store', 'Deli', 'Mini Mart'], bakery: ['Bakery', 'Bakehouse', 'Patisserie'],
-  doctors: ['Medical Centre', 'Family Practice', 'Clinic'], pharmacy: ['Pharmacy', 'Chemist'], chemist: ['Chemist'], post_office: ['Post Office'],
-  dentist: ['Dental', 'Dentist'], bank: ['Bank', 'Savings Bank', 'Credit Union'], shoes: ['Shoes', 'Footwear', 'Sneakers'], massage: ['Massage'],
-  jewelry: ['Jeweller', 'Jewellery'], car: ['Car Sales', 'Motors', 'Auto Centre'], car_repair: ['Auto Repairs', 'Mechanic'], tyres: ['Tyres'],
-  bicycle: ['Bike Shop', 'Cycles'], ice_cream: ['Gelato', 'Ice Cream'], mall: ['Shopping Centre', 'Arcade', 'Plaza'], charity: ['Op Shop'],
-  gift: ['Gifts'], car_rental: ['Car Hire'], cosmetics: ['Cosmetics'], furniture: ['Furniture', 'Home & Living'], optician: ['Optometrist', 'Eyewear'],
-  florist: ['Florist', 'Flowers'], houseware: ['Homewares'], newsagent: ['Newsagency'], books: ['Books', 'Bookshop'], butcher: ['Butcher', 'Quality Meats'],
-  department_store: ['Department Store'], hardware: ['Hardware'], doityourself: ['Hardware'], yes: ['Shop'], general: ['General Store'], food: ['Food'],
-  tobacco: ['Kiosk'], 'e-cigarette': ['Kiosk'], nightclub: ['Club'], veterinary: ['Vet'], deli: ['Deli'], travel_agency: ['Travel'], mobile_phone: ['Phones']
-};
-function metroSignName(k, id) {
-  const a = METRO_SIGNS[k] || [k.split(';')[0].replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())];
-  return a[(id * 7 + 3) % a.length];
 }
 GAS_BRAND.metro = GAS_BRAND.perth;
 SCHOOL_NAMES.metro = SCHOOL_NAMES.perth;
@@ -176,12 +155,17 @@ const pick=a=>a[Math.floor(rand()*a.length)];
 const canFurnish=(x,z)=>!maskWater(W.wmask,x,z);
 let eco=false;
 // Each bay has an independent, reusable sign, recessed glazing and street fixtures.
+const brandRules=[
+ [/woolworths/i,'146336','bada44'],[/subway/i,'006a3b','ffcf26'],[/bunnings/i,'004839','ed3031'],[/d[oô]me\b/i,'153931','d8b374'],[/coles\b|australia post|\biga\b|target\b|red rooster|westpac|avis\b|flight centre|lululemon|uniqlo|dymocks|spudshed|cotton on/i,'ce1826','ffffff'],
+ [/officeworks|\banz\b|boq\b|terrywhite|thrifty/i,'07519a','ffffff'],[/mcdonald/i,'c71822','ffc629'],[/hungry jack/i,'bd181e','ffb426'],[/shell\b|guzman|jb hi|hertz|commonwealth bank|cash converters|chicken treat/i,'ffce13','14181d'],
+ [/kmart|ampol|caltex|domino|united\b/i,'034482','f14c52'],[/bankwest|bws\b|liquorland/i,'fd7918','191b1d'],[/chemist warehouse/i,'ffe21a','1247a9'],[/7.eleven/i,'006a56','ff692d'],[/\bbp\b/i,'007646','efd63d'],[/kfc|h&m|toyota|op[s]m/i,'fdfbf8','ce1029'],[/priceline|baskin.robbins/i,'c32981','ffffff'],[/aldi/i,'133776','ff9e25'],[/nab\b|rebel\b|nando|grill.d/i,'171617','e93431'],[/bakers delight|brumby/i,'941525','ffcc64'],[/dan murphy|vintage cellars|terrywhite|amcal|europcar|zambrero/i,'165644','ffffff'],[/the coffee club|myer|sephora|chanel|gucci|nike|apple perth|zara|universal store|sunglass hut|country road|r.m.williams|mecca|hype/i,'161718','faf8ef'],[/tiffany/i,'82d8d1','1c3533'],[/telstra/i,'0a58a0','ffffff'],[/optus/i,'00a3ad','ffe533'],[/vodafone/i,'de1122','ffffff']
+];
 function category(k){
  return k==='alcohol'?'bottle':/cafe|coffee|bakery|ice_cream|pastry|tea$/.test(k)?'cafe':/restaurant|fast_food|food_court|pizza/.test(k)?'food':/bar$|pub|alcohol|nightclub/.test(k)?'bar':/clothes|boutique|shoes|fashion|tailor|sports|charity|department/.test(k)?'style':/pharmacy|chemist|dentist|veterinary|doctors|optician/.test(k)?'health':/hair|beauty|cosmetic|massage|tattoo/.test(k)?'salon':/supermarket|deli|convenience|fruit|grocer|butcher|seafood/.test(k)?'market':/bank|post_office|travel_agency/.test(k)?'office':/car|fuel|motorcycle|tyres|hardware|bicycle/.test(k)?'garage':/jewel|watch/.test(k)?'luxury':/florist|garden/.test(k)?'flora':/computer|phone|electronic/.test(k)?'tech':'retail'
 }
 const palette={cafe:['183d38','763827','3a2924','204850'],food:['82352a','153e46','a32e23'],bar:['222b33','42262c'],bottle:['562435','263f38','482833','283847'],style:['222429','efe5d6','433c47'],salon:['c89f93','373640'],health:['097168','175078'],market:['365534','843134'],office:['204260'],garage:['334658','963327'],luxury:['232725'],flora:['3b6447'],tech:['153652'],retail:['20404b','484055','8f4927','1b435f']};
-function shopDesign(name,k){
- let cat=category(k),bg=pick(palette[cat]?.length ? palette[cat] : palette.retail),accent='e6bf83';
+function shopDesign(s){
+ let [name,k,brand]=s,cat=category(k),rule=brandRules.find(a=>a[0].test(brand||name)),bg=rule?.[1]||pick(palette[cat]?.length ? palette[cat] : palette.retail),accent=rule?.[2]||'e6bf83';
  return {cat,bg:'#'+bg,accent:'#'+accent,ink:parseInt(bg.slice(0,2),16)*.3+parseInt(bg.slice(2,4),16)*.6+parseInt(bg.slice(4),16)*.1>157?'#20232a':'#fff8ec',name,k}
 }
 function drawBay(g,design){
@@ -245,16 +229,16 @@ function drawBay(g,design){
  for(let x of [8,154,300,379,457,608,752]){rect(x,94,8,290,edge);rect(x+7,94,1,290,'#d0d1bf')}
  rect(392,250,4,44,'#d4c2a7');rect(367,250,4,44,'#d4c2a7');
  rect(0,0,768,101,bg);rect(0,93,768,5,accent);
- let textColor=ink;
+ let textColor=/h&m|uniqlo|kfc|westpac|chemist/i.test(name)?accent:ink;
  if(cat==='health'){rect(35,34,52,16,ink);rect(53,16,16,52,ink)}
  if(cafe){rect(39,34,43,24,ink);oval(61,59,21,8,ink);rect(32,69,58,3,ink);oval(81,44,12,10,ink);oval(83,44,6,6,bg);for(let j=0;j<3;j++)rect(47+j*11,17,3,12,ink)}
- let serif=cafe||cat==='luxury'||style;
- label(name,cafe||cat==='health'?421:384,66,59,textColor,cafe||cat==='health'?615:705,serif?'Georgia':'Arial',serif?500:800);
+ let serif=cafe||cat==='luxury'||(style&&!/nike|jd sports|uniqlo|rebel|cotton on|foot locker|city beach|sportsgirl|universal store/i.test(name));
+ if(/nike|jb hi|uniqlo|kfc|zara|subway|cotton on|universal store/i.test(name))name=name.toUpperCase();label(name,cafe||cat==='health'?421:384,66,59,/mcdonald|subway|nab\b/i.test(name)?accent:textColor,cafe||cat==='health'?615:705,serif?'Georgia':'Arial',serif?500:800);
 }
 const bayGeo=new T.PlaneGeometry(1,1);
 function buildShop(id){
- const s=data.shops[id],[ki,x,z,a,w,h,flag]=s,k=data.kinds[ki],name=metroSignName(k,id),dx=Math.cos(a),dz=Math.sin(a),y=height(x,z);
- seed=id+19;let design=shopDesign(name,k),{cat,bg,accent}=design;
+ const s=data.shops[id],[ki,x,z,a,w,h,flag]=s,k=data.kinds[ki],[name,brand]=data.names[id],dx=Math.cos(a),dz=Math.sin(a),y=height(x,z);
+ seed=id+19;let design=shopDesign([name,k,brand]),{cat,bg,accent}=design;
  const group=new T.Group();group.position.set(x,y,z);group.rotation.y=Math.PI-a;
  let g=canvas(eco?384:768,eco?192:384);if(eco)g.scale(.5,.5);drawBay(g,design);
  const texture=tex(g),sign=new T.Mesh(bayGeo,new T.MeshBasicMaterial({map:texture}));sign.scale.set(w,h,1);sign.position.y=h/2-.12;group.add(sign);

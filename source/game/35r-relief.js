@@ -278,7 +278,7 @@ function terTunnels(W) {
     for (let k = 0; k <= K; k++) { const o = -half + 2 * half * k / K, x = m.x - m.uz * o + m.ux * 3, z = m.z + m.ux * o + m.uz * 3; m.top.push(Math.max(m.y + roofTop + 0.4, terH(x, z) + 0.4)); }
   }
   for (const [i, s0, s1] of cuts) if (s1 - s0 > 0.1) terCut(i, s0, s1, TER_FOOT + 7.5);
-  terOverpasses(W, cuts);
+  if (!TER.metro) terOverpasses(W, cuts);   // (Perth Metro has its own crossings: metroCrossings)
 }
 // A street on the ground across a tunnel's open approach, well up over it (Fitzgerald and Lord Streets over the Graham
 // Farmer cuttings): it becomes an overpass, a deck with parapets, so the cutting runs on under it to the mouth. As a
@@ -400,6 +400,7 @@ function terStructBoxes(W) {
 // too. [from, to, the wall's foot there] along the wall, worked out once the road grid is there
 function terMouthGaps(m, hw) {
   if (m.gaps) return m.gaps;
+  if (TER.metro) return m.gaps = [];   // Perth Metro's portals stay as its maker built them
   const T = TER, G = T.G, wid = hw + TER_TW, K = m.top.length - 1, hits = [];
   if (!G) return [];
   for (let o = -m.half; o <= m.half + 1e-6; o += 0.6) {
@@ -429,7 +430,7 @@ function terMouthGaps(m, hw) {
 // the top of the roof of a tunnel under (x, z) (over its roadway and walkways), or -1e9: a building over a tunnel stands
 // on it, its plinth and its collider no lower (the ground beside a portal is dug out, which would take them down inside)
 function terRoofAt(x, z) {
-  const T = TER, G = T.G; if (!G) return -1e9;
+  const T = TER, G = T.G; if (!G || T.metro) return -1e9;   // (not on Perth Metro: as its maker had it)
   const i = Math.floor((x - G.x0) / G.c), j = Math.floor((z - G.z0) / G.c); if (i < 0 || j < 0 || i >= G.gx || j >= G.gz) return -1e9;
   const k = j * G.gx + i, reach = W.hw + TER_TW + 0.5; let top = -1e9;
   for (let q = G.start[k]; q < G.start[k + 1]; q++) {
@@ -469,6 +470,7 @@ function terAt(x, z, y) {
   // road it carries on as, that road takes over at once, without a step
   // the same goes for a road's rounded end on the ground: it's flat at the end's height, which on a slope stands above the
   // road it carries on as (an invisible step, nothing like the strip that's drawn), so it only counts where no road runs
+  // (on Perth Metro a rounded end only counts where no road, deck or tunnel does, as the map's maker had it)
   // Perth Metro's stacked ramps: the running surface nearest the car wins, not the highest overlapping shoulder
   let nearY, nearKind, score = 1.45;
   let gr = -1e9, grE = -1e9, dk = -1e9, tn = -1e9, dkE = -1e9, tnE = -1e9;
@@ -479,16 +481,17 @@ function terAt(x, z, y) {
       const level = terSurf(r.e, x, z, terEdgeY(r.e, tc)), weight = Math.abs(level - y) + 0.003 * (dx * dx + dz * dz);
       if (weight < score) { nearY = level; nearKind = r.kind; score = weight; }
     }
-    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if (r.len && (t < -0.3 || t > r.len + 0.3)) { if (ys > grE) grE = ys; } else if (ys > gr) gr = ys; continue; }
+    if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if ((TER.metro ? r.e >= 0 : r.len) && (t < -0.3 || t > r.len + 0.3)) { if (ys > grE) grE = ys; } else if (ys > gr) gr = ys; continue; }
     if (!up) continue;
     const ys = TER.metro ? terSurf(r.e,x,z,terEdgeY(r.e,tc)) : terEdgeY(r.e,tc), past = t < -0.3 || t > r.len + 0.3;
     if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (TER.metro ? Math.abs(ys-y)<Math.abs(dk-y) : ys>dk) dk = ys; } }
     else if (y < ys + 4 && y > ys - 2.5) { if (past) { if (ys > tnE) tnE = ys; } else if (ys > tn) tn = ys; }
   }
   if (nearY !== undefined) { TER.hit = nearKind; return nearY; }
-  if (gr <= -1e9 && (!TER.metro || (dkE <= -1e9 && tnE <= -1e9))) gr = grE;
+  if (!TER.metro && gr <= -1e9) gr = grE;
   if (dk > -1e9) { TER.hit = 1; return dk; }
   if (tn > -1e9) { TER.hit = 2; return tn; }
+  if (TER.metro && gr <= -1e9 && dkE <= -1e9 && tnE <= -1e9) gr = grE;
   if (gr > -1e9 && gr > g - 1) { TER.hit = 0; return gr; }
   if (dkE > -1e9) { TER.hit = 1; return dkE; }
   if (tnE > -1e9) { TER.hit = 2; return tnE; }

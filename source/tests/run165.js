@@ -1,6 +1,6 @@
 // #165 Perth Metro (Beta), the map a player made: its data is a file of its own (perth-metro.js) that the game fetches
 // only when the map is chosen, from beside the page or else from the website. Checks the map card, the download, the
-// world, its spawn spots, its freeway decks and tunnel, generic shop signs (no real shop names), the edge of the map,
+// world, its spawn spots, its freeway decks and tunnel, the shop signs as the map's maker made them, the edge of the map,
 // switching to Perth and back, and what happens when the file can't be had.
 // node run165.js SCRATCH DIR   (screenshots go to SCRATCH/shots)
 const { chromium } = require('playwright');
@@ -74,10 +74,9 @@ async function open(browser, dir, web) {
   ok(['Narrows', 'Mount Henry', 'Windan', 'Causeway'].every(r => routes.includes(r)), 'the big bridges are dressed: ' + routes.join(', '));
   const spots = await page.evaluate(() => window.__havoc.spawnSpots().map(s => s.area + '/' + s.name));
   ok(['Freeway drives/Narrows southbound', 'Landmarks/Optus Stadium', 'Landmarks/Dingo Flour', 'Greater Perth/Fremantle', 'Greater Perth/Midland'].every(s => spots.includes(s)), `${spots.length} places to start, with the freeway drives, landmarks and the rest of Greater Perth`);
-  // shop signs: generic names only
-  const signs = await page.evaluate(() => { const H = window.__havoc, d = H.metroData(), names = new Set(); d.shops.forEach((s, i) => names.add(H.metroSignName(d.kinds[s[0]], i))); return { n: d.shops.length, raw: d.shops.every(s => s.length === 7 && typeof s[0] === 'number'), names: [...names] }; });
-  const brands = /coles|woolworths|mcdonald|kfc|subway|domino|hungry jack|ampol|caltex|shell\b|\bbp\b|7.eleven|kmart|bunnings|bws|liquorland|dan murphy|westpac|commonwealth|\banz\b|\bnab\b|australia post|chemist warehouse|priceline|officeworks|jb hi|myer|target|aldi|iga\b|optus|telstra|vodafone|red rooster|nando|guzman|zambrero|starbucks|gloria jean|bakers delight/i;
-  ok(signs.raw && !signs.names.some(n => brands.test(n)), `the ${signs.n} shopfronts carry no real shop names (${signs.names.length} generic signs, e.g. ${signs.names.slice(0, 6).join(', ')})`);
+  // shop signs: the names they were made with, beside the shops (which keep the layout that v58 copies of the game read)
+  const signs = await page.evaluate(() => { const d = window.__havoc.metroData(); return { n: d.shops.length, names: d.names.length, raw: d.shops.every(s => s.length === 7 && typeof s[0] === 'number' && d.kinds[s[0]]), named: d.names.filter(a => a[0]).length, branded: d.names.filter(a => a[1]).length, e: d.names.slice(0, 400).filter(a => a[1]).slice(0, 4).map(a => a[0]) }; });
+  ok(signs.raw && signs.n === 5583 && signs.names === signs.n && signs.named === signs.n && signs.branded > 1000, `the ${signs.n} shopfronts keep their own names, ${signs.branded} in their brand's colours ` + JSON.stringify(signs.e))
   // the freeway: on the Narrows deck
   const spot = async n => { await page.evaluate(n => { const H = window.__havoc, s = H.spawnSpots().find(q => q.name === n); H.spawnGo(s); }, n); await gwait(3); };
   await spot('Narrows southbound');
