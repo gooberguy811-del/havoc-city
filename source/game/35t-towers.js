@@ -18,7 +18,10 @@ const TOWER_DEFS = {
 };
 // building id -> its look, so the tower is drawn in its own colours (35b-osmbldg.js asks)
 const TWR_LOOK = new Map();
-if (typeof PERTH_OSM !== 'undefined' && PERTH_OSM.marks) for (const [id, k] of PERTH_OSM.marks) if (TOWER_DEFS[k]) TWR_LOOK.set(id, Object.assign({ k }, TOWER_DEFS[k]));
+function towerIndex(P) {
+  TWR_LOOK.clear();
+  for (const [id, k] of P.marks || []) if (TOWER_DEFS[k]) TWR_LOOK.set(id, Object.assign({ k }, TOWER_DEFS[k]));
+}
 const TWR = { list: [], t: 0, blink: 0, mats: null };
 function towerLook(id, S) {
   const L = TWR_LOOK.get(id) || ATRM.look.get(id); if (!L) return;   // the towers, and the airport terminals (35u-terms.js)

@@ -44,6 +44,7 @@ function spawnSnap(x, z) {
       if (d > r || sc >= bs) continue;
       const lx = px - dz * LO, lz = pz + dx * LO;
       if (W.wmask && maskWater(W.wmask, lx, lz)) continue;
+      if (W.metro && W.metro.closed(lx, lz)) continue;
       bs = sc; best = { x: lx, z: lz, h: Math.atan2(dx, dz) };
     }
   }
@@ -53,8 +54,8 @@ function spawnSnap(x, z) {
 function spawnSpots() {
   if (SPAWN.world === W) return SPAWN.spots;
   SPAWN.world = W; SPAWN.spots = []; SPAWN.pin = null; SPAWN.home = null;
-  if (W.id !== 'perth' || typeof PERTH_OSM === 'undefined' || !W.edgeGrid) return SPAWN.spots;
-  const o = PERTH_OSM.origin;
+  if (!W.osmMeta || typeof PERTH_OSM === 'undefined' || !W.edgeGrid) return SPAWN.spots;
+  const o = W.osmMeta.origin;
   for (const [name, area, blurb, a, b] of SPAWN_PERTH) {
     let x, z, pt = null;
     if (a === 'airport') {   // out the front of the domestic terminals, T3 and T4
@@ -65,6 +66,34 @@ function spawnSpots() {
     else { x = (b - o[1]) * o[3]; z = -(a - o[0]) * o[2]; }
     pt = pt || spawnSnap(x, z); if (!pt) continue;
     SPAWN.spots.push({ name, area, blurb, x, z, pt });
+  }
+  if (W.metro) {
+    for(const [name,id,blurb] of [
+      ['Narrows southbound',74,'Towards South Perth'],['Narrows northbound',73,'Towards the city'],
+      ['Northbridge eastbound',34496,'Graham Farmer Freeway'],['Northbridge westbound',47877,'Towards the Mitchell Freeway']
+    ]){
+      const e=W.edges[id];if(!e||e.cls!==5)continue;
+      const a=W.nodes[e.a],b=W.nodes[e.b],u=(b.x-a.x)/e.len,v=(b.z-a.z)/e.len;
+      const x=a.x+u*12-v*2.7,z=a.z+v*12+u*2.7;
+      const pt={x,z,h:Math.atan2(u,v),roadHeight:terEdgeY(id,12)};
+      SPAWN.spots.push({name,area:'Freeway drives',x,z,blurb,pt});
+    }
+    for(const [name,x,z,blurb] of [
+      ['Forrest Place',149,-64,'Grow Your Own sculpture'],['RAC Arena',-565,-362,'Wellington Street'],
+      ["St Mary’s Cathedral",773,334,'Victoria Square'],["St George’s Cathedral",290,399,'St Georges Terrace'],
+      ['Wesley Church',-104,127,'William and Hay streets'],['Optus Stadium',2938,34,'Burswood'],
+      ['Blue Boat House',-2991,2315,'Mounts Bay Road'],['Dingo Flour',-9962,8398,'North Fremantle'],
+      ['Patrick Terminal',-10672,9880,'North Quay']
+    ]){
+      const pt=spawnSnap(x,z);if(pt)SPAWN.spots.push({name,area:'Landmarks',x,z,blurb,pt})
+    }
+    for (const name of ['Fremantle', 'Booragoon', 'Karrinyup', 'Morley', 'Midland', 'Kalamunda', 'Lesmurdie']) {
+      const place = W.osmMeta.places.find(p => p[0] === name);
+      if (!place) continue;
+      const [, x, z] = place, pt = spawnSnap(x, z);
+      if (pt && Math.hypot(pt.x-x, pt.z-z) < 750)
+        SPAWN.spots.push({ name, area: 'Greater Perth', blurb: 'Near ' + name + ' centre', x, z, pt });
+    }
   }
   const last = store.get('havoc.spawn.' + W.id, null);
   if (last && last.pin) { const pt = spawnSnap(last.x, last.z); if (pt) SPAWN.pin = { name: last.name, area: '', blurb: '', x: last.x, z: last.z, pt, pin: true }; }

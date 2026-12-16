@@ -43,8 +43,7 @@ function inflateRaw(src) {
 // ---------- the map data, unpacked once ----------
 // buildings: t type (0 house, 1 flats, 2 shops, 3 offices, 4 industrial, 5 civic, 6 shed), h height, outline in v from off for n points
 // fill: houses along streets the map has no buildings for; ground kinds: 1 park, 2 bush, 3 beach, 4 golf, 5 sports, 6 car park, 7 airfield, 8 wetland, 9 track, 10 industrial
-function perthOSMData() {
-  const P = PERTH_OSM; if (P.d) return P.d;
+function perthOSMData(P = PERTH_OSM) { if (P.d) return P.d;
   const s = atob(P.bin), src = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) src[i] = s.charCodeAt(i);
   const buf = inflateRaw(src); let p = 0;
   const u = () => { let v = 0, m = 1, b; do { b = buf[p++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; };
@@ -123,15 +122,17 @@ const OSM_CLS_NAME = ['street', 'road', 'road', 'road', 'highway', 'freeway'];
 
 // ---------- the map ----------
 function genPerthOSM(W, rng, addNode, addEdge) {
-  const D = perthOSMData(), P = PERTH_OSM, hw = W.hw, [X0, X1, Z0, Z1] = P.bounds;
-  W.name = 'Perth'; W.style = 'perth'; W.osm = D; W.hideWalls = true;
+  const P = W.osmMeta = W.id === 'metro' ? PERTH_METRO : PERTH_OSM, D = perthOSMData(P), hw = W.hw, [X0, X1, Z0, Z1] = P.bounds;
+  OSM_MAP.gone = P.gone || (P.gone = new Set());
+  OSM_MAP.cache.clear(); OSM_MAP.base.clear(); towerIndex(P);
+  W.name = W.id === 'metro' ? 'Perth Metro (Beta)' : 'Perth'; W.style = 'perth'; W.osm = D; W.hideWalls = true;
   W.groundCol = '#a9a874'; W.miniBg = 'rgba(30,40,26,.92)'; W.miniFlat = '#3d4c31';
   W.cityC = { x: 0, z: 0, r: 400, max: 150, min: 22 };
   W.big = { tile: 512, hills: 0 }; W.treeTile = 384;
   W.bounds = { x0: X0, x1: X1, z0: Z0, z1: Z1 };
   W.waters = [];
   // water: the mask at 4 m, softened in place (a separable 3x3 box)
-  { const { MW, MH, RES, raw } = D.water, f = raw, row = new Uint8Array(MW), prev = new Uint8Array(MW), cur = new Uint8Array(MW);
+  { const { MW, MH, RES, raw } = D.water, f = raw.slice(), row = new Uint8Array(MW), prev = new Uint8Array(MW), cur = new Uint8Array(MW);
     for (let y = 0; y < MH; y++) { const o = y * MW; row.set(f.subarray(o, o + MW)); for (let x = 0; x < MW; x++) f[o + x] = row[x > 0 ? x - 1 : 0] + row[x] + row[x < MW - 1 ? x + 1 : x]; }
     for (let y = 0; y < MH; y++) {
       const o = y * MW; cur.set(f.subarray(o, o + MW)); const no = (y < MH - 1 ? y + 1 : y) * MW;
@@ -155,7 +156,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
     if (e.cls >= 5) e.noPed = true;
   }
   terSetup(W, D);   // the lie of the land, and every road's own heights (35r-relief.js)
-  hillsSetup(W, addNode, addEdge);   // the Darling Scarp beyond the east edge, and the roads up it (35h-hills.js)
+  if (W.id !== "metro") hillsSetup(W, addNode, addEdge);   // the Darling Scarp beyond the east edge, and the roads up it (35h-hills.js)
   for (const nd of W.nodes) nd.major = nd.edges.some(id => W.edges[id].major);
   W.litNode = nd => { if (nd.hill || nd.edges.length < 3) return false; let m = 0, big = false; for (const id of nd.edges) { const c = W.edges[id].cls; if (c >= 1 && c <= 4) m++; if (c >= 2 && c <= 4) big = true; if (c === 5) return false; } return m >= 2 && big; };
   // bridges: a deck wherever a road runs over the water
@@ -176,8 +177,9 @@ function genPerthOSM(W, rng, addNode, addEdge) {
   terRoads(W);   // bridges and tunnels, turning circles at the dead ends
   W.terBeaches = terBeaches(W);   // the sand by the water gently sloped
   osmPlaces(W, rng);
+  if (W.id === "metro") perthSites(W);
   osmTrees(W, rng);
-  hillsTrees(W, rng);
+  if (W.hills) hillsTrees(W, rng);
   // the player starts in the city
   const near = (x, z) => { let best = null, bd = 1e9; for (const e of W.edges) { if (e.len < 50 || e.cls < 1 || e.cls > 3) continue; const A = W.nodes[e.a], Bn = W.nodes[e.b], d = Math.hypot((A.x + Bn.x) / 2 - x, (A.z + Bn.z) / 2 - z); if (d < bd) { bd = d; best = e; } } return [best.one ? best.a : best.b, best.one ? best.b : best.a]; };
   W.spawnEdges = [near(60, 40), near(-420, -260), near(380, 250)];
@@ -300,27 +302,28 @@ function osmPlaces(W, rng) {
   const block = (r, type, extra) => { const b = Object.assign({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, h: 0.15, type, face: r.face, sides: {} }, extra || {}); W.blocks.push(b); return b; };
   // the stadium: on Burswood, where Perth Stadium is
   { const st = W.osm.poi.find(p => p.k === 'stadium' && /^Perth Stadium/.test(p.n)) || { x: 2938, z: -135 };
-    const r = { x0: st.x - 69, z0: st.z - 57, x1: st.x + 69, z1: st.z + 57 }; W.osmHide.push(Object.assign({}, r, { x0: r.x0 - 60, z0: r.z0 - 60, x1: r.x1 + 60, z1: r.z1 + 60 })); block(r, 'stadium'); W.perthLM = { stadium: [st.x, st.z] }; }
+    const sx = W.id === "metro" ? 137 : 69, sz = W.id === "metro" ? 120 : 57;
+    const r = { x0: st.x - sx, z0: st.z - sz, x1: st.x + sx, z1: st.z + sz }; W.osmHide.push(Object.assign({}, r, { x0: r.x0 - (sx===137?3:60), z0: r.z0 - (sx===137?3:60), x1: r.x1 + (sx===137?3:60), z1: r.z1 + (sx===137?3:60) })); block(r, 'stadium'); W.perthLM = { stadium: [st.x, st.z] }; }
   // gas stations at real servos: one in the city and one in each part of town
-  GAS_SITES.perth = [];
+  GAS_SITES[W.id] = [];
   for (const [ax, az] of [[300, -300], [-3236, -77], [3541, 2224], [-4132, -5432], [4262, -6525], [-7000, 3100], [1800, -2700], [7900, 1300], [-1600, -2100], [600, 3200]]) {
-    for (const p of osmPoi(W, 'fuel', ax, az, 2500, 6)) { const s = osmSite(W, p.x, p.z, 44, 36, { R: 140, preferMajor: true }); if (s) { GAS_SITES.perth.push([s.cx, s.cz, s.face]); block(s, 'city'); break; } }
+    for (const p of osmPoi(W, 'fuel', ax, az, 2500, 6)) { const s = osmSite(W, p.x, p.z, 44, 36, { R: 140, preferMajor: true }); if (s) { GAS_SITES[W.id].push([s.cx, s.cz, s.face]); block(s, 'city'); break; } }
   }
   // stores: the real kind of shop where there is one, in or near the city
-  STORE_SITES.perth = [];
+  STORE_SITES[W.id] = [];
   for (const [kind, pk, ax, az, w, d] of [['gun', 'hunt', -400, 30, 30, 26], ['jewel', 'jewel', -100, 150, 30, 26], ['disguise', 'clothes', -1500, -1700, 30, 26], ['bank', 'bank', 0, 100, 40, 36], ['mech', 'mech', 1500, -600, 34, 30],
     ['clothes', 'clothes', 250, -150, 30, 26], ['barber', 'pharmacy', -300, 350, 30, 26], ['surgeon', 'hospital', 600, 600, 30, 26]]) {
     let s = null; for (const p of osmPoi(W, pk, ax, az, 3000, 8)) { s = osmSite(W, p.x, p.z, w, d, { R: 160 }); if (s) break; }
     if (!s) s = osmSite(W, ax, az, w, d, { R: 900 });
-    if (s) { STORE_SITES.perth.push([s.cx, s.cz, s.face, kind]); block(s, 'city'); }
+    if (s) { STORE_SITES[W.id].push([s.cx, s.cz, s.face, kind]); block(s, 'city'); }
   }
   // the car dealer on Albany Highway's car yards, the school, the construction site in East Perth
-  { let s = null; for (const p of osmPoi(W, 'cardealer', 3045, -2625, 4000, 10)) { s = osmSite(W, p.x, p.z, 44, 34, { R: 160 }); if (s) break; } DEALER_SITES.perth = s ? [s.cx, s.cz, s.face] : null; if (s) block(s, 'city'); }
-  { let s = null; for (const p of osmPoi(W, 'school', 1200, -1800, 4000, 12)) { s = osmSite(W, p.x, p.z, 72, 48, { R: 220, minCls: 0, maxCls: 2 }); if (s) break; } SCHOOL_SITES.perth = s ? [s.cx, s.cz, s.face] : null; if (s) block(s, 'phouse'); }
-  { const s = osmSite(W, 1500, 200, 128, 48, { R: 900, minCls: 0, maxCls: 3 }); CONSTRUCT_SITES.perth = s ? { b: [s.x0, s.z0, s.x1, s.z1], face: s.face } : null; if (s) block(s, 'city'); }
+  { let s = null; for (const p of osmPoi(W, 'cardealer', 3045, -2625, 4000, 10)) { s = osmSite(W, p.x, p.z, 44, 34, { R: 160 }); if (s) break; } DEALER_SITES[W.id] = s ? [s.cx, s.cz, s.face] : null; if (s) block(s, 'city'); }
+  { let s = null; for (const p of osmPoi(W, 'school', 1200, -1800, 4000, 12)) { s = osmSite(W, p.x, p.z, 72, 48, { R: 220, minCls: 0, maxCls: 2 }); if (s) break; } SCHOOL_SITES[W.id] = s ? [s.cx, s.cz, s.face] : null; if (s) block(s, 'phouse'); }
+  { const s = osmSite(W, 1500, 200, 128, 48, { R: 900, minCls: 0, maxCls: 3 }); CONSTRUCT_SITES[W.id] = s ? { b: [s.x0, s.z0, s.x1, s.z1], face: s.face } : null; if (s) block(s, 'city'); }
   // the pug hides in Kings Park; the hideout is a lock-up in East Perth
-  { const k = osmSnap(W, -1700, 900, 0); PUG_SITES.perth = k ? [k.x + 14, k.z + 14] : [-1700, 900]; }
-  { const k = osmSnap(W, 1300, -350, 0); if (k) { HIDEOUTS.perth[0] = k.x; HIDEOUTS.perth[1] = k.z; } }   // in place: the heist mission holds this array
+  { const k = osmSnap(W, -1700, 900, 0); PUG_SITES[W.id] = k ? [k.x + 14, k.z + 14] : [-1700, 900]; }
+  { const k = osmSnap(W, 1300, -350, 0); if (k) { HIDEOUTS[W.id][0] = k.x; HIDEOUTS[W.id][1] = k.z; } }   // in place: the heist mission holds this array
   // on the hills each site gets a level pad at the height of the road it faces, and the airport its own (35r-relief.js)
   if (W.ter) osmPads(W);
   // the airport, on the real airfield between the runways
@@ -337,7 +340,7 @@ function osmPads(W) {
   }
 }
 function osmAirportSite(W) {
-  const A = AIRPORT_SITES.perth = { ox: 10180, oz: -1500, ux: 1, uz: 0, vx: 0, vz: -1, tex: 'grass', y: 0 };
+  const A = AIRPORT_SITES[W.id] = { ox: 10180, oz: -1500, ux: 1, uz: 0, vx: 0, vz: -1, tex: 'grass', y: 0 };
   if (W.ter) { A.y = Math.max(0, terH(A.ox, A.oz - 180)); terPad(A.ox - 420, A.oz - 400, A.ox + 420, A.oz + 40, A.y, 90, { keepRoads: true }); }   // the airfield, levelled
   A.from = Wd => { const s = osmSnap(Wd, A.ox - 380, A.oz + 30, 1); return s ? (W.nodes[s.e.a].x < W.nodes[s.e.b].x ? s.e.a : s.e.b) : 0; };
   W.osmHide.push({ x0: A.ox - 420, z0: A.oz - 400, x1: A.ox + 420, z1: A.oz + 40, air: true });
@@ -417,7 +420,7 @@ function osmGroundMeshes(W, L, add) {
   const rungs = (e, s0, s1) => {
     if (!TR) return [s0, s1];
     const ja = JS ? TER.jAt[e.a] : -1, jb = JS ? TER.jAt[e.b] : -1, A = ja >= 0 ? TER.J[ja] : null, B = jb >= 0 ? TER.J[jb] : null, out = [s0];
-    for (let s = s0; s < s1 - 1e-3;) { let st = 8; if (A && s < A.rout) st = Math.min(st, A.step); if (B && s > e.len - B.rout - 8) st = Math.min(st, B.step); s = Math.min(s1, s + st); if (s1 - s < 0.3) s = s1; out.push(s); }
+    for (let s = s0; s < s1 - 1e-3;) { let st = W.id==="metro" && (e.cls===5||e.tk) ? 4 : 8; if (A && s < A.rout) st = Math.min(st, A.step); if (B && s > e.len - B.rout - 8) st = Math.min(st, B.step); s = Math.min(s1, s + st); if (s1 - s < 0.3) s = s1; out.push(s); }
     return out;
   };
   // a kerb or a road's edge drops this far: to the ground beside it where that's lower (no footpath in mid-air)
@@ -426,6 +429,8 @@ function osmGroundMeshes(W, L, add) {
   // retaining wall (blocks level, 2.4 m to the texture) once it's deeper than a kerb; `left`: which way it faces
   const wallDown = (B, p, q, sp, sq, d0, left, dv = 0.17) => {
     const dp = drop(p[0], p[1], p[2], d0), dq = drop(q[0], q[1], q[2], d0), deep = Math.max(dp, dq) > d0 + 0.15;
+    // A cut at the portals can pull a surface road's retaining wall through both bores.
+    if (deep && W.id==='metro' && TER.mouths.some(m=>m.metro && Math.hypot((p[0]+q[0])/2-m.x,(p[2]+q[2])/2-m.z)<31 && Math.max(p[1],q[1])>m.y+4)) return;
     const Wl = deep ? A.get('wall', p[0], p[2]) : B;
     const top = (r, s) => deep ? [r[0], r[1], r[2], s / 2.4, r[1] / 2.4] : r, bot = (r, s, d) => deep ? [r[0], r[1] - d, r[2], s / 2.4, (r[1] - d) / 2.4] : [r[0], r[1] - d, r[2], r[3], r[4] + dv];
     const a1 = top(p, sp), b1 = bot(p, sp, dp), a2 = top(q, sq), b2 = bot(q, sq, dq);
@@ -438,7 +443,7 @@ function osmGroundMeshes(W, L, add) {
     let ap = trim[o], am = trim[o + 1], bp = trim[o + 2], bm = trim[o + 3];
     const room = e.len - 0.2;
     if (ap + bp > room) { const f = room / (ap + bp); ap *= f; bp *= f; } if (am + bm > room) { const f = room / (am + bm); am *= f; bm *= f; }
-    const lift = 0.01 + (e.id % 3) * 0.002, B = A.get('road', (a.x + b.x) / 2, (a.z + b.z) / 2);
+    const lift = 0.01 + (e.id % 3) * 0.002, B = A.get(W.id==="metro" && e.cls===5 ? "asph" : "road", (a.x + b.x) / 2, (a.z + b.z) / 2);
     const skirt = TR && !e.tk && (e.cls >= 4 || e.len < 8), Sk = skirt ? A.get('asph', (a.x + b.x) / 2, (a.z + b.z) / 2) : null;
     const c0 = Math.min(ap, am), c1 = e.len - Math.min(bp, bm), F = rungs(e, c0, c1);
     let pL = null, pR = null, psl = 0, psr = 0;
@@ -449,6 +454,16 @@ function osmGroundMeshes(W, L, add) {
       if (k) {
         t3(B, pR, pL, Lp); t3(B, pR, Lp, Rp);
         if (skirt) { wallDown(Sk, pL, Lp, psl, sl, 0.7, true, 0.09); wallDown(Sk, pR, Rp, psr, sr, 0.7, false, 0.09); }   // no footpath: the road's edge drops to the ground beside it
+      }
+      if (k && W.id==="metro" && e.cls===5) {
+        const paint=A.get('mark',a.x,a.z);
+        const stripe=(t,u)=>{const point=(s,d)=>{const x=a.x+ux*s+nx*d,z=a.z+uz*s+nz*d;return [x,yS(e,s,x,z)+.039,z,0,0]};
+          const start=Math.max(psl,psr),stop=Math.min(sl,sr);
+          if(stop<=start)return;
+          const v0=point(start,t),v1=point(stop,t),v2=point(stop,u),v3=point(start,u);
+          t3(paint,v0,v1,v2);t3(paint,v0,v2,v3)};
+        stripe(-5.6,-5.44); stripe(5.44,5.6);
+        if(e.len>20 && k%2) {stripe(-1.87,-1.73);stripe(1.73,1.87)}
       }
       pL = Lp; pR = Rp; psl = sl; psr = sr;
     }
@@ -619,7 +634,7 @@ function osmMapTile(W, lv, i, j) {
     const zo = z0 + (py + 0.5) * mpp, zout = zo < m.z0 || zo > m.z0 + m.h * m.s;
     for (let px = 0; px < 256; px++) { const xw = x0 + (px + 0.5) * mpp, mi = clamp(Math.floor((xw - m.x0) / m.s), 0, m.w - 1), out = xw >= m.oceanX && (zout || xw > m.x0 + m.w * m.s), wv = !out && m.f[mj * m.w + mi] > 127 ? sea : land, o = (py * 256 + px) * 4; d[o] = wv[0]; d[o + 1] = wv[1]; d[o + 2] = wv[2]; d[o + 3] = 255; }
   }
-  hillsMapShade(d, x0, z0, mpp);
+  if (W.hills) hillsMapShade(d, x0, z0, mpp);
   g.putImageData(im, 0, 0);
   g.setTransform(1 / mpp, 0, 0, 1 / mpp, -x0 / mpp, -z0 / mpp);
   const x1 = x0 + T, z1 = z0 + T, poly = (p, n) => { g.moveTo(p[0], p[1]); for (let k = 1; k < n; k++) g.lineTo(p[k * 2], p[k * 2 + 1]); g.closePath(); };
@@ -693,6 +708,12 @@ function osmMapDraw(g, x0, z0, x1, z1, ppm, budget) {
       if (l < top && !has(l, l + ':' + i2 + ':' + j2)) continue;
       g.save(); g.beginPath(); g.rect(i * T, j * T, T + e, T + e); g.clip(); const ok = draw(l, i2, j2, false); g.restore(); if (ok) break;
     }
+  }
+  if (W.metro) {
+    g.save(); g.beginPath();
+    METRO_DATA.boundary.forEach(([x,z], i) => i ? g.lineTo(x,z) : g.moveTo(x,z));
+    g.closePath(); g.lineWidth = 2 / ppm; g.setLineDash([7 / ppm, 5 / ppm]);
+    g.strokeStyle = '#ff9371'; g.stroke(); g.restore();
   }
   return left ? Math.max(made, budget || 1) : made;   // left over: the caller draws again next frame
 }

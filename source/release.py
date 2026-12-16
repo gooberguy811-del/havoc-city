@@ -1,9 +1,11 @@
 # Turns source/out/havoc-city.html into everything that gets published, at the top of the repo:
 #   Havoc-City.html    the single-file game to download and double-click (loads three.js etc. from the web)
 #   index.html         the website (GitHub Pages): libraries from vendor/, installable, plays offline
+#   perth-metro.js     Perth Metro's data, which the game fetches when that map is chosen (from beside the page, or for
+#                      the downloaded Havoc-City.html from the website)
 #   sw.js, manifest.webmanifest, version.json
 # usage: python3 source/release.py <version number>
-import sys, os, re, json, time, hashlib
+import sys, os, re, json, time, hashlib, shutil
 SRC = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(SRC)
 ver = int(sys.argv[1])
 body = open(f'{SRC}/out/havoc-city.html').read()
@@ -36,6 +38,7 @@ sw = ("<script>\n// installable + offline when served from the website (not from
       "if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { }); });\n</script>\n")
 i = s.rindex('</body>'); s = s[:i] + sw + s[i:]
 open(f'{ROOT}/index.html', 'w').write(s)
+shutil.copyfile(f'{SRC}/out/perth-metro.js', f'{ROOT}/perth-metro.js')
 build = time.strftime('%Y%m%d%H%M%S')
 files = ['index.html', 'manifest.webmanifest', 'vendor/three.min.js', 'vendor/peerjs.min.js'] + ['vendor/js/' + f for f in ['shaders/CopyShader.js', 'shaders/LuminosityHighPassShader.js', 'postprocessing/EffectComposer.js', 'postprocessing/ShaderPass.js', 'postprocessing/RenderPass.js', 'postprocessing/UnrealBloomPass.js']] + ['icons/icon-192.png', 'icons/icon-512.png']
 json.dump({'name': 'Havoc City', 'short_name': 'Havoc City', 'description': 'An open-world driving game: cars, planes, tanks, missions and online play with friends.',

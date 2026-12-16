@@ -699,6 +699,10 @@ function readInput(P) {
 }
 // ---------------- game flow ----------------
 function loadWorld(id) {
+  if (W && W.metro) {
+    W.metro.dispose();
+    W.group.traverse(o=>{ if(o.userData.perthSite) {o.material.map?.dispose();o.material.dispose()} });
+  }
   if (W && W.group) { scene.remove(W.group); W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const v of [...VEH.list]) v.remove();
   G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); acReset(); TZ_RESET(); clearSkids();
@@ -706,7 +710,9 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
+  W.group = buildWorldMeshes(W);
+  if (id === "metro") W.metro = metroLayer(W.group);
+  W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
   buildShops(); initStructs(); termsFind(); osmbInit(); towersInit(); termsInit(); hillsInit(); terInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
@@ -727,7 +733,7 @@ function spawnPlayer(sp) {
   const v = new Vehicle(Object.assign({}, carCfg), 'player'); v.own = true;
   const pt = sp && sp.pt ? sp.pt : laneSpawnPoint(sp || W.spawns[0]);
   for (const o of [...VEH.list]) if (o !== MIS.car && Math.hypot(o.x - pt.x, o.z - pt.z) < 7) o.remove();
-  v.place(pt.x, pt.z, pt.h, 0); VEH.list.push(v); G.player = v;
+  v.place(pt.x, pt.z, pt.h, 0, pt.roadHeight); VEH.list.push(v); G.player = v;
   v.model.root.add(headSpot, headSpot.target);
   HERO.hp = HERO.maxHp;
   resetCamera(); updateCamera(0.016);
@@ -745,6 +751,18 @@ function resetWanted() { wanted.heat = 0; wanted.stars = 0; wanted.unseen = 0; w
 function startGame() {
   SFX.init();
   const load = $('#loading'); load.hidden = false;
+  if (settings.map === 'metro' && !METRO_DATA) {   // Perth Metro's data is a file of its own, fetched the first time it's chosen
+    if (METRO_LOADING) return;   // on its way already
+    load.textContent = 'Downloading Perth Metro…';
+    metroLoad(p => { load.textContent = 'Downloading Perth Metro… ' + p; }).then(ok => {
+      if (ok) { load.textContent = 'Building city…'; startGame(); return; }
+      load.textContent = 'Couldn’t download Perth Metro. Check your connection and try again.';
+      settings.map = APP.worldId || 'perth'; saveSettings(); FRIENDS.goto = null;
+      for (const c of $$('.mapcard')) c.setAttribute('aria-checked', String(c.dataset.map === settings.map));
+      setTimeout(() => { load.hidden = true; load.textContent = 'Building city…'; }, 3500);
+    });
+    return;
+  }
   setTimeout(() => {
     const fresh = APP.worldId !== settings.map || !W;
     if (fresh) { loadWorld(settings.map); resetWanted(); Object.assign(G.stats, { peds: 0, cars: 0, cops: 0, props: 0, maxStars: 0, bestAir: 0, bestAirDist: 0 }); spawnPlayer(); }
@@ -830,6 +848,7 @@ function gameUpdate(rdt) {
   if (G.down) { G.down -= rdt; if (G.down <= 0) respawn(); }
   godUpdate(dt);
   readInput(G.player);
+  if (W.metro) W.metro.begin();
   const P = G.player;
   for (const v of VEH.list) {
     v.age += dt; v.hitCd -= dt;
@@ -838,6 +857,7 @@ function gameUpdate(rdt) {
   }
   const sub = clamp(Math.ceil(dt * Math.max(90, P && !P.plane ? Math.hypot(P.vx, P.vz) * 1.5 : 0)), 1, 8), h = dt / sub;   // a car on turbo moves under a metre a step, so it can't skip through a wall
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
+  if (W.metro) W.metro.guard();
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
@@ -847,6 +867,7 @@ function gameUpdate(rdt) {
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   if (PED.skin && PED.skin.open) { bikeRiders(); pskEnd(PED.skin); }   // riders join the people drawn this frame (opened in updatePeds)
+  if (W.metro) W.metro.tick();
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt); potUpdate(dt); edgeUpdate(dt);
   updateTrafficLights();
   updateCamera(rdt); updateTreeTiles(); envUpdate(rdt); updateGlow(); SFX.update(dt); updateHUD(rdt);
@@ -1059,7 +1080,8 @@ function boot() {
   initChat(); initFriends(); initTextures(); initMaterials(); initColors(); potApply(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
   // map previews
   for (const card of $$('.mapcard')) {
-    if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it
+    if (card.dataset.map === 'metro') metroPreview(card.querySelector('canvas'));
+    else if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it
     else { const Wd = genWorld(card.dataset.map); drawMapPreview(card.querySelector('canvas'), Wd); }
     card.onclick = () => { settings.map = card.dataset.map; saveSettings(); for (const c of $$('.mapcard')) c.setAttribute('aria-checked', String(c === card)); };
   }

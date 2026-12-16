@@ -9,12 +9,14 @@ The game is plain JavaScript and three.js (r128), split into numbered files in `
 | `game/00-head.html` | Page markup and CSS (menu, HUD, garage, settings, map) |
 | `game/10-core.js` ... `game/70-missions.js` | The game, in load order (see `build.sh` for the exact order) |
 | `game/13-sounds.js` | The 51 sound effects as embedded MP3s, with loop points, loudness trims and credits |
+| `game/35m-metro.js` | Perth Metro (Beta), a map made by a player: its loader, shopfronts, road closures, map edge and landmarks |
+| `data/perth-metro.js` | Perth Metro's map data (11 MB). Not built into the page: `build.sh` puts it beside the page and the game fetches it when the map is chosen |
 | `game/98-debug.js` | Debug hooks (`window.__havoc`), only in the test build |
 | `game/99-boot.js` | Start-up |
 | `build.sh` | Builds `out/havoc-city.html` (the claude.ai page) and `out/dbg.html` (with debug hooks) |
-| `release.py` | Makes the published files at the top of the repo: `Havoc-City.html`, `index.html`, `sw.js`, `manifest.webmanifest`, `version.json` |
+| `release.py` | Makes the published files at the top of the repo: `Havoc-City.html`, `index.html`, `perth-metro.js`, `sw.js`, `manifest.webmanifest`, `version.json` |
 | `tests/` | Playwright test scripts (`run*.js`), one per feature, plus mock multiplayer rooms |
-| `tools/` | Scripts used to find, cut and encode the sounds (`mksnd.py`) and draw the app icon (`mkicon.py`) |
+| `tools/` | Scripts used to find, cut and encode the sounds (`mksnd.py`), draw the app icon (`mkicon.py`), build the Perth map (`map/`) and pack Perth Metro's data (`metro/pack.py`) |
 | `macapp/` | The Mac app: an Electron window that loads the website, with the game built in as an offline fallback |
 
 ## Build

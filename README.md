@@ -17,6 +17,7 @@ Once opened, it also plays offline. Every time it starts with a connection, it l
 ## Download
 
 - **[Havoc-City.html](Havoc-City.html)**: the whole game in one file. Download it and double-click it to play in your browser. It needs an internet connection the first time it loads.
+  Perth Metro (Beta), the biggest map, is a separate download (about 8 MB) that it fetches from the website the first time you pick it.
 - **Mac app:** see [source/macapp](source/macapp). It loads the newest version from the website every time it opens.
 
 ## Playing with friends

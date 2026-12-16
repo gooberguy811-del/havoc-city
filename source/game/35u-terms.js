@@ -40,7 +40,7 @@ function termsPads(Wd) {
     const rd = osmSnap(Wd, cx, cz, 0); let y = terH(cx, cz), rx = 0, rz = 0;
     if (rd) { y = terAt(rd.x, rd.z); rx = rd.x - cx; rz = rd.z - cz; }
     // a terminal on the airfield's edge (T3 here) shares the airfield's floor: its apron is the airfield
-    const af = Wd.osmHide.find(h => h.air), AS = AIRPORT_SITES.perth;
+    const af = Wd.osmHide.find(h => h.air), AS = AIRPORT_SITES[Wd.id];
     if (af && AS && Math.max(af.x0 - x1, x0 - af.x1, af.z0 - z1, z0 - af.z1) < 150) y = AS.y;
     const kx = Math.abs(rx) > Math.abs(rz), m = (side, sgn) => (side ? (kx ? Math.sign(rx) === sgn : Math.sign(rz) === sgn) : false) ? 30 : 140;
     terPad(x0 - m(kx, -1), z0 - m(!kx, -1), x1 + m(kx, 1), z1 + m(!kx, 1), y, 70, { avoid: Wd.osmHide.find(h => h.air) });

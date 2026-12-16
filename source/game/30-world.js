@@ -90,7 +90,7 @@ function genWorld(id) {
     W.bounds = { x0: m - E, x1: M + E, z0: m - E, z1: M + E };
     W.spawnEdges = [[nid(3, 3), nid(3, 4)], [nid(1, 1), nid(2, 1)], [nid(5, 4), nid(5, 5)]];
     W.groundCol = '#2a2c30'; W.miniBg = 'rgba(14,16,21,.92)'; W.miniFlat = '#1f232b';
-  } else if (id === 'perth') {
+  } else if (id === 'perth' || id === 'metro') {
     genPerthOSM(W, rng, addNode, addEdge);
   } else if (id === 'perthlegacy') {
     genPerthLegacy(W, rng, addNode, addEdge);
@@ -656,7 +656,7 @@ function buildWorldMeshes(W) {
   const L = { road: [], asph: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
   // ground
   const gsize = W.osm ? Math.max(W.bounds.x1 - W.bounds.x0, W.bounds.z1 - W.bounds.z0) + 12000 : W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
-  gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
+  gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, W.id==="metro" ? -18 : -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
   { const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * gsize / 8, uv.getY(i) * gsize / 8); }
   const groundMat = W.id === 'neon' || W.id === 'nyc' ? new THREE.MeshStandardMaterial({ color: C(W.groundCol), roughness: 1 }) : W.style === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#c8c48e'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C('#bea47e'), roughness: 1 });
   groundMat.polygonOffset = true; groundMat.polygonOffsetFactor = 4; groundMat.polygonOffsetUnits = 8;

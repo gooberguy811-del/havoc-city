@@ -18,9 +18,10 @@ const TER_ROOF = 6, TER_SLAB = 0.6, TER_TW = 1.2, TER_DK = 1.2, TER_PAR = 0.95, 
 function terSetup(W, D) {
   TER.on = false; TER.chunks.clear(); TER.bulbs.clear(); TER.ents = []; TER.G = null; TER.cutX = 1e9; TER.J = null; TER.jAt = null;
   if (!D.H) return;
-  const T = PERTH_OSM.ter;
+  const T = W.osmMeta.ter;
   Object.assign(TER, { on: true, s: T.s, x0: T.x0, z0: T.z0, nx: T.nx, nz: T.nz, w: T.nx + 1, H: D.H, exag: T.exag, D, E: W.edges, N: W.nodes });
-  W.ter = TER;
+  W.ter = TER; TER.metro = W.id==="metro";
+  if (W.id === "metro") metroProfiles(W,D);
 }
 // the ground, on the grid's own triangles (the same split the drawing uses)
 function terH(x, z) {
@@ -35,7 +36,12 @@ function terEdgeY(i, s) {
   const D = TER.D, e = TER.E[i], o = D.eo[i], n = D.eo[i + 1] - o + 1, f = (s <= 0 ? 0 : s >= e.len ? 1 : s / e.len) * n;
   let j = f | 0; if (j >= n) j = n - 1;
   const a = j === 0 ? D.ny[e.a] : D.ey[o + j - 1], b = j === n - 1 ? D.ny[e.b] : D.ey[o + j];
-  return a + (b - a) * (f - j);
+  const y = a + (b-a)*(f-j);
+  if (!e.ease) return y;
+  const r=Math.min(10,e.len*.5),d=e.len-s;
+  if (s>0 && s<r) return y+e.ease[0]*s*(1-s/r)**2;
+  if (d>0 && d<r) return y+e.ease[1]*d*(1-d/r)**2;
+  return y;
 }
 // the height of road i at the point on it nearest (x, z)
 function terEdgeAt(i, x, z) {
@@ -59,7 +65,7 @@ function terRoads(W) {
   for (const nd of N) {
     if (nd.hill || nd.edges.length !== 1 || nd.id >= D.nn) continue;
     const e = E[nd.edges[0]]; if (e.tk || e.cls > 3 || e.len < 12 || e.noBulb) continue;
-    if (nd.x < Bd.x0 + 40 || nd.x > PERTH_OSM.bounds[1] - 40 || nd.z < Bd.z0 + 40 || nd.z > Bd.z1 - 40 || maskWater(W.wmask, nd.x, nd.z)) continue;
+    if (nd.x < Bd.x0 + 40 || nd.x > W.osmMeta.bounds[1] - 40 || nd.z < Bd.z0 + 40 || nd.z > Bd.z1 - 40 || maskWater(W.wmask, nd.x, nd.z)) continue;
     const O = N[e.a === nd.id ? e.b : e.a], ux = (nd.x - O.x) / e.len, uz = (nd.z - O.z) / e.len;
     let R = hw + 3;
     for (; R > hw + 0.6; R -= 0.8) {
@@ -90,6 +96,7 @@ function terRoads(W) {
   terJunctions(W);
   terBridges(W);
   terStructBoxes(W);
+  if (W.id==="metro") W.post=(W.post||[]).concat([root=>metroCrossings(W,root)]);
 }
 
 // ---------- junctions on a slope ----------
@@ -224,7 +231,8 @@ function terTunnels(W) {
   for (const run of runs.values()) {
     const inRun = new Set(run);
     let deep = -1e9; for (const i of run) for (let s = 0; s <= E[i].len; s += 4) deep = Math.max(deep, cover(i, s));
-    if (deep < 2) { for (const i of run) { E[i].openCut = 1; cuts.push([i, 0, E[i].len]); } continue; }
+    const metro = W.id==="metro" && run.some(i=>D.names[E[i].nm]==="Graham Farmer Freeway");
+    if (!metro && deep < 2) { for (const i of run) { E[i].openCut = 1; cuts.push([i, 0, E[i].len]); } continue; }
     // from each mouth of the run, in along the tunnel until there's ground over the roof
     const open = new Map();   // edge -> [open from a up to s, open from b back to s]
     const walk = (nd, from, gone) => {
@@ -240,7 +248,7 @@ function terTunnels(W) {
     };
     for (const n of new Set(run.flatMap(i => [E[i].a, E[i].b]))) {
       const nd = N[n]; if (nd.edges.length > 1 && nd.edges.every(i => inRun.has(i))) continue;
-      walk(n, -1, 0);
+      if (!metro) walk(n, -1, 0);
     }
     for (const i of run) {
       const e = E[i], o = open.get(i) || [0, 0], s0 = o[0], s1 = e.len - o[1];
@@ -253,7 +261,7 @@ function terTunnels(W) {
         const nd = N[dir > 0 ? e.a : e.b];
         if ((dir > 0 ? s0 : o[1]) <= 0 && nd.edges.every(j => inRun.has(j)) && nd.edges.length > 1) continue;
         const [x, z] = at(i, s), A = N[e.a], B = N[e.b], ux = (B.x - A.x) / e.len * dir, uz = (B.z - A.z) / e.len * dir;
-        T.mouths.push({ e: i, s, x, z, ux, uz, y: terEdgeY(i, s) });
+        T.mouths.push({ metro, e: i, s, x, z, ux, uz, y: terEdgeY(i, s) });
       }
     }
   }
@@ -261,7 +269,12 @@ function terTunnels(W) {
   T.mouths = T.mouths.filter((m, k) => !T.mouths.some((q, j) => j < k && Math.hypot(q.x - m.x, q.z - m.z) < 6 && q.ux * m.ux + q.uz * m.uz > 0.8 && Math.abs(q.y - m.y) < 1.5));
   // the headwalls stand on the ground as it was, so find how high it is behind each before the cuttings go in
   for (const m of T.mouths) {
-    const K = 17, half = TER_FOOT + 7.5 + 10; m.half = half; m.top = [];
+    if(m.metro){
+      const e=E[m.e];
+      if(m.s===0)terCut(m.e,0,Math.min(3,e.len),9);
+      else terCut(m.e,Math.max(0,e.len-3),e.len,9)
+    }
+    const K = 17, half = m.metro ? 10 : TER_FOOT + 7.5 + 10; m.half = half; m.top = [];
     for (let k = 0; k <= K; k++) { const o = -half + 2 * half * k / K, x = m.x - m.uz * o + m.ux * 3, z = m.z + m.ux * o + m.uz * 3; m.top.push(Math.max(m.y + roofTop + 0.4, terH(x, z) + 0.4)); }
   }
   for (const [i, s0, s1] of cuts) if (s1 - s0 > 0.1) terCut(i, s0, s1, TER_FOOT + 7.5);
@@ -317,26 +330,33 @@ function terBridges(W) {
     return false;
   };
   for (const r of T.ents) {
-    if (r.kind !== 1) continue;
+    const route=W.id==="metro"?metroRoute(r,W):'';
+    if(r.kind!==1 && route!=='Freeway')continue;
     const e = E[r.e], n = Math.max(1, Math.ceil(r.len / 4)), pts = [], ox = -r.uz, oz = r.ux, pe = hw + TER_DW - 0.15;
     for (let k = 0; k <= n; k++) {
       const s = r.len * k / n, x = r.ax + r.ux * s, z = r.az + r.uz * s, y = terEdgeY(r.e, s), p = { s, x, z, y, side: [0, 0] };
       for (const sd of [0, 1]) {
         const sg = sd ? -1 : 1, px = x + ox * pe * sg, pz = z + oz * pe * sg;
         // a parapet where the drop beside the deck is worth guarding and no other road joins there
-        p.side[sd] = y - Math.max(terH(px + ox * sg * 2, pz + oz * sg * 2), -2.5) > 1.1 && !other(px, pz, y, r.e, 0.4) ? 1 : 0;
+        p.side[sd] = route && route!=="Overpass" ? +metroGuard(W,r,px,pz,y) : y - Math.max(terH(px + ox * sg * 2, pz + oz * sg * 2), -2.5) > 1.1 && !other(px, pz, y, r.e, 0.4) ? 1 : 0;
       }
       pts.push(p);
     }
-    T.decks.push({ e: r.e, ux: r.ux, uz: r.uz, ox, oz, pts });
+    T.decks.push({ route, e: r.e, ux: r.ux, uz: r.uz, ox, oz, pts });
     // piers about every 28 m where the deck is up off the ground, never on a road or deck below
-    const np = Math.floor(r.len / 28);
+    if(route==='Freeway')continue;
+    const np = route==='Narrows' ? 4 : Math.floor(r.len / (route==='Windan'?43:route==='Mount Henry'?51:route==='Stirling'?48:28));
     for (let k = 1; k <= np; k++) {
-      const s = r.len * k / (np + 1), x = r.ax + r.ux * s, z = r.az + r.uz * s, y = terEdgeY(r.e, s), hl = hw * 0.72;
+      let s=r.len*k/(np+1);
+      if(route==='Narrows'){
+        const zPier=[1105,1176,1274,1345][k-1];
+        s=(zPier-r.az)/r.uz;if(s<=0||s>=r.len)continue;
+      }
+      const x = r.ax + r.ux * s, z = r.az + r.uz * s, y = terEdgeY(r.e, s), hl = hw * 0.72;
       let g = 1e9, bad = false;
       for (let q = -2; q <= 2; q++) { const qx = x + ox * hl * q / 2, qz = z + oz * hl * q / 2; g = Math.min(g, terH(qx, qz)); if (below(qx, qz, y)) bad = true; }
       if (bad || y - TER_DK - g < 1.5) continue;
-      T.piers.push({ x, z, ux: r.ux, uz: r.uz, ox, oz, hl, y0: g - 1, y1: y - TER_DK });
+      T.piers.push({ route, x, z, ux: r.ux, uz: r.uz, ox, oz, hl, y0: g - 1, y1: y - TER_DK });
     }
   }
 }
@@ -349,7 +369,7 @@ function terStructBoxes(W) {
       for (const sd of [0, 1]) {
         if (!p.side[sd] || !q.side[sd]) continue;
         const sg = sd ? -1 : 1, o = (hw + TER_DW - 0.2) * sg;
-        for (let f = 0; f < 1; f += 0.5) { const x = p.x + (q.x - p.x) * f + d.ox * o, z = p.z + (q.z - p.z) * f + d.oz * o, y = p.y + (q.y - p.y) * f; bx(x, z, 0.35, y - 0.6, y + TER_PAR, 'rail'); }
+        for (let f = 0; f < 1; f += d.route ? .25 : .5) { const x = p.x + (q.x - p.x) * f + d.ox * o, z = p.z + (q.z - p.z) * f + d.oz * o, y = p.y + (q.y - p.y) * f; bx(x, z, d.route ? .51 : .35, y - 0.6, y + TER_PAR, 'rail'); }
       }
     }
   }
@@ -366,7 +386,7 @@ function terStructBoxes(W) {
     }
   }
   for (const m of T.mouths) {
-    const open = hw + TER_TW, gaps = terMouthGaps(m, hw);
+    const open = m.metro ? 9.4 : hw + TER_TW, gaps = terMouthGaps(m, hw);
     for (let o = -m.half; o <= m.half; o += 1.2) {
       const x = m.x - m.uz * o - m.ux * 0.6, z = m.z + m.ux * o - m.uz * 0.6, k = Math.round((o + m.half) / (2 * m.half) * (m.top.length - 1)), top = m.top[clamp(k, 0, m.top.length - 1)];
       let y0 = Math.abs(o) < open ? m.y + TER_ROOF : m.y - 1;
@@ -421,10 +441,18 @@ function terRoofAt(x, z) {
 }
 // is (x, z) inside the roadway of some other stretch of tunnel at about height y? (twin bores side by side open into one)
 function terInTube(x, z, y, self, hw) {
+  if(TER.metro){
+    for(const m of TER.mouths)if(m.metro&&Math.hypot(m.x-x,m.z-z)<18 && Math.abs(m.y-y)<4 && Math.abs((x-m.x)*m.uz-(z-m.z)*m.ux)<9.2)return true;
+  }
   for (const t of TER.tubes) {
     if (t.e === self) continue;
     const e = TER.E[t.e], A = TER.N[e.a], B = TER.N[e.b], ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = (x - A.x) * ux + (z - A.z) * uz;
-    if (s < t.s0 - 1 || s > t.s1 + 1) continue;
+    if (s < t.s0 - 1 || s > t.s1 + 1) {
+      if(!TER.metro || e.cls!==5)continue;
+      const c=clamp(s,t.s0,t.s1);
+      if(Math.hypot(x-A.x-ux*c,z-A.z-uz*c)<hw+TER_TW && Math.abs(terEdgeY(t.e,c)-y)<4)return true;
+      continue;
+    }
     if (Math.hypot(x - A.x - ux * s, z - A.z - uz * s) < hw + TER_TW && Math.abs(terEdgeY(t.e, s) - y) < 4) return true;
   }
   return false;
@@ -441,17 +469,24 @@ function terAt(x, z, y) {
   // road it carries on as, that road takes over at once, without a step
   // the same goes for a road's rounded end on the ground: it's flat at the end's height, which on a slope stands above the
   // road it carries on as (an invisible step, nothing like the strip that's drawn), so it only counts where no road runs
+  // Perth Metro's stacked ramps: the running surface nearest the car wins, not the highest overlapping shoulder
+  let nearY, nearKind, score = 1.45;
   let gr = -1e9, grE = -1e9, dk = -1e9, tn = -1e9, dkE = -1e9, tnE = -1e9;
   for (let q = G.start[k], q1 = G.start[k + 1]; q < q1; q++) {
     const r = ents[L[q]], px = x - r.ax, pz = z - r.az, t = r.len ? (px * r.ux + pz * r.uz) : 0, tc = t < 0 ? 0 : t > r.len ? r.len : t, dx = px - r.ux * tc, dz = pz - r.uz * tc;
     if (dx * dx + dz * dz > r.lim * r.lim) continue;
+    if (TER.metro && up && r.e >= 0 && dx * dx + dz * dz <= 36 && t >= -0.35 && t <= r.len + 0.35) {
+      const level = terSurf(r.e, x, z, terEdgeY(r.e, tc)), weight = Math.abs(level - y) + 0.003 * (dx * dx + dz * dz);
+      if (weight < score) { nearY = level; nearKind = r.kind; score = weight; }
+    }
     if (r.kind === 0) { const ys = r.e < 0 ? r.y : terSurf(r.e, x, z, terEdgeY(r.e, tc)); if (r.len && (t < -0.3 || t > r.len + 0.3)) { if (ys > grE) grE = ys; } else if (ys > gr) gr = ys; continue; }
     if (!up) continue;
-    const ys = terEdgeY(r.e, tc), past = t < -0.3 || t > r.len + 0.3;
-    if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (ys > dk) dk = ys; } }
+    const ys = TER.metro ? terSurf(r.e,x,z,terEdgeY(r.e,tc)) : terEdgeY(r.e,tc), past = t < -0.3 || t > r.len + 0.3;
+    if (r.kind === 1) { if (y >= ys - 2.2) { if (past) { if (ys > dkE) dkE = ys; } else if (TER.metro ? Math.abs(ys-y)<Math.abs(dk-y) : ys>dk) dk = ys; } }
     else if (y < ys + 4 && y > ys - 2.5) { if (past) { if (ys > tnE) tnE = ys; } else if (ys > tn) tn = ys; }
   }
-  if (gr <= -1e9) gr = grE;
+  if (nearY !== undefined) { TER.hit = nearKind; return nearY; }
+  if (gr <= -1e9 && (!TER.metro || (dkE <= -1e9 && tnE <= -1e9))) gr = grE;
   if (dk > -1e9) { TER.hit = 1; return dk; }
   if (tn > -1e9) { TER.hit = 2; return tn; }
   if (gr > -1e9 && gr > g - 1) { TER.hit = 0; return gr; }
@@ -462,6 +497,7 @@ function terAt(x, z, y) {
 
 // heightAt on Perth: the hills past the east edge, a deck or a tunnel if you're on one, the river bed, the sites
 function terGround(x, z, y) {
+  if(W.id==="metro" && metroJetty(x,z))return 1.1;
   if (W.hills && x > HILL.X0) return hillsAt(x, z);
   let h = terAt(x, z, y); if (TER.hit >= 1) return h;
   if (W.waters && waterAt(x, z, y)) return WATER_BED;
@@ -480,7 +516,7 @@ function terGround(x, z, y) {
 // where two overlap the later in that list wins, as the old flat pieces were layered
 const TER_KIND = { 1: 1, 2: 1, 3: 3, 4: 1, 5: 1, 6: 4, 8: 1, 9: 2, 10: 2 };
 function terKindTex(W) {
-  const [X0, X1, Z0, Z1] = PERTH_OSM.bounds, r = TER_KR, w = Math.ceil((X1 - X0) / r) + 2, h = Math.ceil((Z1 - Z0) / r) + 2, a = new Uint8Array(w * h), ox = X0 - r, oz = Z0 - r;
+  const [X0, X1, Z0, Z1] = W.osmMeta.bounds, r = TER_KR, w = Math.ceil((X1 - X0) / r) + 2, h = Math.ceil((Z1 - Z0) / r) + 2, a = new Uint8Array(w * h), ox = X0 - r, oz = Z0 - r;
   const xs = [];
   for (const g of W.osm.G) {
     const c = TER_KIND[g.k]; if (!c) continue;
@@ -535,6 +571,8 @@ const TER_FRAG = `{
 function terMat(W) {
   if (TER.mat) { TER.mat.dispose(); if (TER.kind) TER.kind.t.dispose(); }
   const K = TER.kind = terKindTex(W);
+  if(TER.boreTex)TER.boreTex.dispose();
+  const bore=TER.boreTex=W.id==="metro"?metroBores():null;
   const m = new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 1, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   const U = { uKind: { value: K.t }, uKindO: { value: new THREE.Vector2(K.ox, K.oz) }, uKindS: { value: new THREE.Vector2(1 / K.w, 1 / K.h) },
     uSand: { value: TEX.sand }, uLot: { value: TEX.lot }, uDirt: { value: TEX.dirt },
@@ -545,9 +583,13 @@ function terMat(W) {
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTerW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTerN = normal.y;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTerW; varying float vTerN; uniform sampler2D uKind, uSand, uLot, uDirt; uniform vec2 uKindO, uKindS; uniform vec3 uBaseC, uSandC, uEarthC;')
       .replace('#include <map_fragment>', TER_FRAG);
+    if(bore){
+      sh.uniforms.uBore={value:bore};
+      sh.fragmentShader='uniform sampler2D uBore;\n'+sh.fragmentShader.replace(TER_FRAG,metroCutShader+TER_FRAG);
+    }
     potPatch(sh, m);
   };
-  m.customProgramCacheKey = () => 'terrain' + potKey();
+  m.customProgramCacheKey = () => 'terrain' + (bore?'metro':'') + potKey();
   return TER.mat = m;
 }
 
@@ -623,6 +665,7 @@ function terStructMeshes(W, A) {
   const UP = [0, 1, 0], DN = [0, -1, 0], W2 = hw + TER_DW, roofTop = TER_ROOF + TER_SLAB;
   // ---- bridge decks: the slab, its edges, the parapets ----
   for (const d of T.decks) {
+    if(d.route==="Freeway")continue;
     const P = (p, o, y, v) => [p.x + d.ox * o, y, p.z + d.oz * o, p.s / 4, v];
     for (let k = 0; k + 1 < d.pts.length; k++) {
       const p = d.pts[k], q = d.pts[k + 1], B = A.get('deck', p.x, p.z), yb = y => y - TER_DK;
@@ -680,7 +723,7 @@ function terStructMeshes(W, A) {
   }
   // ---- the headwall over each mouth, up to the ground behind it ----
   for (const m of T.mouths) {
-    const B = A.get('tube', m.x, m.z), K = m.top.length - 1, open = hw + TER_TW, out = [-m.ux, 0, -m.uz];
+    const B = A.get('tube', m.x, m.z), K = m.top.length - 1, open = m.metro ? 9.4 : hw + TER_TW, out = [-m.ux, 0, -m.uz];
     const topAt = o => { const f = clamp((o + m.half) / (2 * m.half) * K, 0, K), i = Math.min(K - 1, f | 0); return m.top[i] + (m.top[i + 1] - m.top[i]) * (f - i); };
     const gaps = terMouthGaps(m, hw), os = []; for (let k = 0; k <= K; k++) os.push(-m.half + 2 * m.half * k / K); os.push(-open, open);
     for (const g of gaps) os.push(g[0], g[1]);

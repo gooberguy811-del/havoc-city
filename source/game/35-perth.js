@@ -6,6 +6,7 @@ const PERTH_ROOF = ['#8e3b2a', '#a44a32', '#5c6066', '#7b3527', '#6b6e72', '#963
 const WATER_SURF = 0, WATER_BED = -1.6, SWIM_Y = -1.25;
 function waterAt(x, z, y) {
   if (!W || !W.waters) return false;
+  if(W.id==="metro" && metroJetty(x,z))return false;
   if (W.ter) return maskWater(W.wmask, x, z) && terH(x, z) < -0.05 && !(onDeck(W, x, z) && (y === undefined || y > WATER_SURF + 1.2));   // under a bridge is still the river
   if (W.wmask) return maskWater(W.wmask, x, z) && !onDeck(W, x, z);
   for (const r of W.waters) {
@@ -66,10 +67,10 @@ function zooBlock(W, b, rng) {
 function stadiumBlock(W, b, rng) {
   b.top = 'lot';
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, base = b.h, N = 56, T = 14;
-  const FX = 40, FZ = 30, IX = 42, IZ = 32, OX = 58, OZ = 46, TUN = 4.2, TH = 6.5;
+  const [FX,FZ,IX,IZ,OX,OZ] = W.id === "metro" ? [80,65,82,67,130,113] : [40,30,42,32,58,46], TUN = 4.2, TH = 6.5;
   const S = W.stadium = { cx, cz, fx: FX, fz: FZ, lights: [], ix: IX, iz: IZ, ox: OX, oz: OZ };
   const ell = (a, sx, sz) => [cx + Math.cos(a) * sx, cz + Math.sin(a) * sz];
-  const tunAt = a => { for (const t of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { const d = Math.abs(Math.atan2(Math.sin(a - t), Math.cos(a - t))); const r = t % Math.PI === 0 ? OX : OZ; if (d < Math.atan(TUN / r) + 0.02) return t; } return null; };
+  const tunAt = a => { for (const t of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) { const d = Math.abs(Math.atan2(Math.sin(a - t), Math.cos(a - t))); const r = t % Math.PI === 0 ? OX : OZ; if (d < Math.atan(TUN / r) + (W.id === "metro" ? 0.042 : 0.02)) return t; } return null; };
   W.custom.push(L => {
     // the playing surface: grass, mowing stripes, boundary line, centre square and circles
     const f = new THREE.CylinderGeometry(1, 1, 0.2, 64); f.scale(IX + 1, 1, IZ + 1); f.translate(cx, base + 0.02, cz); L.grass.push(f);
@@ -104,7 +105,7 @@ function stadiumBlock(W, b, rng) {
       { const [bx0, bz0] = ell(a0, OX + 1.5, OZ + 1.5), [bx1, bz1] = ell(a1, OX + 1.5, OZ + 1.5);
         L.roof.push(boxG(Math.hypot(bx1 - bx0, bz1 - bz0) + 0.3, 1.6, 2.4, (bx0 + bx1) / 2, top - 0.8, (bz0 + bz1) / 2, C('#6b4627'), fry));
         if (!tun) L.roof.push(boxG(Math.hypot(bx1 - bx0, bz1 - bz0) + 0.3, 1.1, 2.6, (bx0 + bx1) / 2, base + 0.55, (bz0 + bz1) / 2, C('#bdb7ab'), fry)); }
-      const [rx0, rz0] = ell(am, (IX + OX) / 2 + 3, (IZ + OZ) / 2 + 3); L.roof.push(boxG(flen * 0.95, 0.7, 15, rx0, base + 26.4, rz0, C('#eef0f2'), fry));
+      const [rx0, rz0] = ell(am, (IX + OX) / 2 + 3, (IZ + OZ) / 2 + 3); if (W.id !== "metro") L.roof.push(boxG(flen * 0.95, 0.7, 15, rx0, base + 26.4, rz0, C('#eef0f2'), fry));
       if (k % 7 === 3) { const [lx, lz] = ell(am, IX + 6, IZ + 5); L.roof.push(boxG(3.2, 1.2, 0.6, lx, base + 25.2, lz, C('#2b2e33'), fry)); S.lights.push([lx, base + 25, lz]); }
     }
     // goalposts at both ends: two tall goal posts and two shorter behind posts
