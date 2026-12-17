@@ -10,8 +10,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.route('**/fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   await page.route('**/fonts.gstatic.com/**', r => r.abort());
   await page.goto(`file://${SP}/${DIR}/index.html`); await sleep(1200);
-  await page.evaluate(() => { Object.assign(window.__havoc.settings, { map: 'perth', quality: 'medium', trafficDensity: 10, pedDensity: 20, police: 'off', time: 'day', weather: 'clear' }); });
-  await page.click('.mapcard[data-map="perth"]'); await page.click('#playBtn');
+  await page.evaluate(() => { Object.assign(window.__havoc.settings, { map: 'metro', quality: 'medium', trafficDensity: 10, pedDensity: 20, police: 'off', time: 'day', weather: 'clear' }); });
+  await page.click('.mapcard[data-map="metro"]'); await page.click('#playBtn');
   for (let i = 0; i < 900; i++) { if (await page.evaluate(() => !!(window.__havoc.G.player))) break; await sleep(100); }
   await sleep(2500);
   const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);

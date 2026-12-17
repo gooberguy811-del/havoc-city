@@ -90,7 +90,7 @@ function genWorld(id) {
     W.bounds = { x0: m - E, x1: M + E, z0: m - E, z1: M + E };
     W.spawnEdges = [[nid(3, 3), nid(3, 4)], [nid(1, 1), nid(2, 1)], [nid(5, 4), nid(5, 5)]];
     W.groundCol = '#2a2c30'; W.miniBg = 'rgba(14,16,21,.92)'; W.miniFlat = '#1f232b';
-  } else if (id === 'perth' || id === 'metro') {
+  } else if (id === 'metro') {
     genPerthOSM(W, rng, addNode, addEdge);
   } else if (id === 'perthlegacy') {
     genPerthLegacy(W, rng, addNode, addEdge);

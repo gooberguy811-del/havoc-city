@@ -67,7 +67,7 @@ function bigMapZoom(f, sx, sy) {
   BM.cx = wx - (px - w / 2) / BM.s; BM.cz = wz - (py - h / 2) / BM.s;
   if (BM.s !== s0) { clampBigMap(); drawBigMap(); }
 }
-const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', metro: '#1a2119', perth: '#1a2119', perthlegacy: '#1a2119', test: '#22201b' };
+const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', metro: '#1a2119', perthlegacy: '#1a2119', test: '#22201b' };
 function drawBigMap() {
   if (!BM.open) return;
   const cv = BM.cv, g = BM.g, w = cv.width, h = cv.height, M = W.mini, s = BM.s, u = BM.dpr;

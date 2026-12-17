@@ -15,7 +15,7 @@ const _nmq = [];
 function namesInit() {
   NAMES.places = null; NAMES.street = NAMES.area = null; NAMES.t = 0; NAMES.runs = NAMES.runGrid = null;
   const box = $('#loc'); box.hidden = true;
-  if (!W.osm || typeof PERTH_OSM === 'undefined') return;
+  if (!W.osm || !W.osmMeta) return;
   const L = W.osmMeta.places.map(p => ({ n: p[0], x: p[1], z: p[2], k: p[3] }));
   if (W.hills) for (const [n, x, z] of HILL_PLACES) L.push({ n, x, z, k: 'suburb' });
   const rank = { city: 0, suburb: 1, neighbourhood: 2 };

@@ -2,7 +2,7 @@
 // they stay up there (wandering, keeping back from the edge); thrown off, pushed off or walking off, they fall and splat like you do.
 // node run145.js SCRATCH DIR [MAP]   (screenshots go to SCRATCH/shots)
 const { chromium } = require('playwright');
-const SP = process.argv[2], DIR = process.argv[3] || 'test', MAP = process.argv[4] || 'perth', OUT = SP + '/shots/';
+const SP = process.argv[2], DIR = process.argv[3] || 'test', MAP = process.argv[4] || 'metro', OUT = SP + '/shots/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {

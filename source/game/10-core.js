@@ -23,6 +23,7 @@ const store = {
 
 const SETTINGS_DEF = { ffriends: 'off', bloom: 'on', potato: 'off', pedDensity: 60, people: 'real', trafficDensity: 55, police: 'normal', gore: 'low', time: 'cycle', weather: 'cycle', debris: 800, voxel: 1, quality: 'medium', volume: 70, units: 'kmh', map: 'neon', damage: 'realistic', slowmo: 'on', guns: 'on', pvp: 'on', camStyle: 'roblox', autoRes: 'on', fps: 'off', mode: 'normal', godCarDmg: 'on', godPlaneDmg: 'on', godNitro: 'on', godAir: 'on', godBomb: 'off', godRide: 'on', battery: 'auto', fpsCap: '60' };
 const settings = Object.assign({}, SETTINGS_DEF, store.get('havoc.settings', {}));
+if (settings.map === 'perth') settings.map = 'metro';   // the 1:1 Perth map is gone: Perth Metro is the real city now
 const CAR_DEF = { body: 'viper', paint: '#d22f3c', finish: 'gloss', stripes: false, stripe: '#f4f4f4', rim: 'sport', rimColor: '#c9ccd2', wheel: 'm', spoiler: 'none', neon: 'off', tint: 1, height: 'stock', plate: 'HAVOC', engine: 2, handling: 2, brakes: 2, armor: 1, nitro: true };
 const carCfg = Object.assign({}, CAR_DEF, store.get('havoc.car', {}));
 const saveSettings = () => store.set('havoc.settings', settings);

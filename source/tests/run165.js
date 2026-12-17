@@ -1,7 +1,7 @@
 // #165 Perth Metro (Beta), the map a player made: its data is a file of its own (perth-metro.js) that the game fetches
 // only when the map is chosen, from beside the page or else from the website. Checks the map card, the download, the
 // world, its spawn spots, its freeway decks and tunnel, the shop signs as the map's maker made them, the edge of the map,
-// switching to Perth and back, and what happens when the file can't be had.
+// switching to another map and back, and what happens when the file can't be had.
 // node run165.js SCRATCH DIR   (screenshots go to SCRATCH/shots)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -29,8 +29,11 @@ async function open(browser, dir, web) {
   fs.copyFileSync(`${SP}/${DIR}/index.html`, lone + '/index.html');
   {
     const { page, errs, asked } = await open(browser, lone, false);
-    await page.evaluate(s => { const H = window.__havoc; Object.assign(H.settings, s); H.saveSettings(); }, { map: 'metro', quality: 'low', police: 'off', time: 'day', weather: 'clear' });
+    // someone who last played the 1:1 Perth map (gone now) comes back to Perth Metro
+    await page.evaluate(s => { const H = window.__havoc; Object.assign(H.settings, s); H.saveSettings(); }, { map: 'perth', quality: 'low', police: 'off', time: 'day', weather: 'clear' });
     await page.reload(); await sleep(1500);
+    const menu = await page.evaluate(() => ({ map: window.__havoc.settings.map, cards: [...document.querySelectorAll('.mapcard')].map(c => c.dataset.map), on: document.querySelector('.mapcard[aria-checked="true"]')?.dataset.map }));
+    ok(menu.map === 'metro' && menu.on === 'metro' && !menu.cards.includes('perth') && menu.cards.includes('perthlegacy'), 'the 1:1 Perth map is off the menu, and a saved Perth game comes back as Perth Metro ' + JSON.stringify(menu));
     const card = await page.evaluate(() => { const c = document.querySelector('.mapcard[data-map="metro"]'); if (!c) return null; const cv = c.querySelector('canvas'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { title: c.querySelector('b').textContent, painted: n / (d.length / 4) }; });
     ok(card && card.title === 'Perth Metro (Beta)' && card.painted > 0.95, 'the menu has a Perth Metro (Beta) card with its picture ' + JSON.stringify(card));
     await page.click('#playBtn');
@@ -39,7 +42,7 @@ async function open(browser, dir, web) {
     ok(asked.length === 1, `it tried the website once (${asked.length})`);
     await sleep(4200);
     const back = await page.evaluate(() => ({ load: document.querySelector('#loading').hidden, menu: !document.querySelector('#menu').hidden, map: window.__havoc.settings.map, mode: window.__havoc.APP ? window.__havoc.APP.mode : '' }));
-    ok(back.load && back.menu && back.map === 'perth', 'then it goes back to the menu with Perth picked ' + JSON.stringify(back));
+    ok(back.load && back.menu && back.map === 'neon', 'then it goes back to the menu with the first map picked ' + JSON.stringify(back));
     ok(errs.length === 0, 'no errors ' + JSON.stringify(errs.slice(0, 3)));
     await page.close();
   }
@@ -108,11 +111,11 @@ async function open(browser, dir, web) {
     const out = await page.evaluate(() => { const H = window.__havoc, P = H.G.player, M = H.getW().metro, d = H.metroData(); let inside = false; const B = d.boundary; for (let i = 0, j = B.length - 1; i < B.length; j = i++) { const [a, b] = B[i], [u, v] = B[j]; if ((b > P.z) !== (v > P.z) && P.x < a + (u - a) * (P.z - b) / (v - b)) inside = !inside; } return { inside, x: Math.round(P.x), z: Math.round(P.z) }; });
     ok(out.inside, 'driving at the edge of the map, the car stays on the map ' + JSON.stringify(out));
   } else ok(false, 'found a road out to the edge of the map');
-  // over to Perth and back: Perth builds as it always has, and Metro comes back without downloading again
-  await page.evaluate(() => { const H = window.__havoc; H.settings.map = 'perth'; H.startGame(); });
-  for (let i = 0; i < 600; i++) { if (await page.evaluate(() => window.__havoc.getW().id === 'perth' && document.querySelector('#loading').hidden)) break; await sleep(250); }
-  const pw = await page.evaluate(() => { const H = window.__havoc, W = H.getW(); return { id: W.id, name: W.name, metro: !!W.metro, hills: !!W.hills, edges: W.edges.length, mouths: H.TER.mouths.length, label: document.querySelector('#mapLabel').textContent }; });
-  ok(pw.id === 'perth' && pw.name === 'Perth' && !pw.metro && pw.hills && pw.mouths === 4 && pw.label === 'Perth', 'then Perth builds just as before ' + JSON.stringify(pw));
+  // over to Perth (Legacy) and back: it builds as it always has, and Metro comes back without downloading again
+  await page.evaluate(() => { const H = window.__havoc; H.settings.map = 'perthlegacy'; H.startGame(); });
+  for (let i = 0; i < 600; i++) { if (await page.evaluate(() => window.__havoc.getW().id === 'perthlegacy' && document.querySelector('#loading').hidden)) break; await sleep(250); }
+  const pw = await page.evaluate(() => { const H = window.__havoc, W = H.getW(); return { id: W.id, name: W.name, metro: !!W.metro, osm: !!W.osm, edges: W.edges.length, label: document.querySelector('#mapLabel').textContent }; });
+  ok(pw.id === 'perthlegacy' && pw.name === 'Perth (Legacy)' && !pw.metro && !pw.osm && pw.edges > 100 && pw.label === 'Perth (Legacy)', 'then Perth (Legacy) builds just as before ' + JSON.stringify(pw));
   const scripts0 = await page.evaluate(() => performance.getEntriesByType('resource').filter(e => /perth-metro\.js/.test(e.name)).length);
   await page.evaluate(() => { const H = window.__havoc; H.settings.map = 'metro'; H.startGame(); });
   for (let i = 0; i < 1200; i++) { if (await page.evaluate(() => window.__havoc.getW().id === 'metro' && document.querySelector('#loading').hidden)) break; await sleep(250); }

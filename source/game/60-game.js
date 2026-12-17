@@ -757,7 +757,7 @@ function startGame() {
     metroLoad(p => { load.textContent = 'Downloading Perth Metro… ' + p; }).then(ok => {
       if (ok) { load.textContent = 'Building city…'; startGame(); return; }
       load.textContent = 'Couldn’t download Perth Metro. Check your connection and try again.';
-      settings.map = APP.worldId || 'perth'; saveSettings(); FRIENDS.goto = null;
+      settings.map = APP.worldId || SETTINGS_DEF.map; saveSettings(); FRIENDS.goto = null;
       for (const c of $$('.mapcard')) c.setAttribute('aria-checked', String(c.dataset.map === settings.map));
       setTimeout(() => { load.hidden = true; load.textContent = 'Building city…'; }, 3500);
     });
@@ -1081,7 +1081,6 @@ function boot() {
   // map previews
   for (const card of $$('.mapcard')) {
     if (card.dataset.map === 'metro') metroPreview(card.querySelector('canvas'));
-    else if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it
     else { const Wd = genWorld(card.dataset.map); drawMapPreview(card.querySelector('canvas'), Wd); }
     card.onclick = () => { settings.map = card.dataset.map; saveSettings(); for (const c of $$('.mapcard')) c.setAttribute('aria-checked', String(c === card)); };
   }

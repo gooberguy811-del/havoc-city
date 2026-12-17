@@ -56,7 +56,7 @@ function jobSpotAt(r, x, z, dMin, dMax, maxCls) {
   return null;
 }
 function jobPlaces() {
-  if (W.osm && typeof PERTH_OSM !== 'undefined') { const B = W.bounds; return W.osmMeta.places.filter(p => p[3] !== 'neighbourhood' && p[1] > B.x0 + 200 && p[1] < B.x1 - 200 && p[2] > B.z0 + 200 && p[2] < B.z1 - 200).map(p => ({ n: p[0], x: p[1], z: p[2] })); }
+  if (W.osm && W.osmMeta) { const B = W.bounds; return W.osmMeta.places.filter(p => p[3] !== 'neighbourhood' && p[1] > B.x0 + 200 && p[1] < B.x1 - 200 && p[2] > B.z0 + 200 && p[2] < B.z1 - 200).map(p => ({ n: p[0], x: p[1], z: p[2] })); }
   return [];
 }
 function jobPlaceAt(x, z) { let best = null, bd = 1e18; for (const p of JOBS.places || []) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = p; } } return best ? best.n : W.name || 'town'; }

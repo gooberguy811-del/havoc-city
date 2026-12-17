@@ -54,7 +54,7 @@ function spawnSnap(x, z) {
 function spawnSpots() {
   if (SPAWN.world === W) return SPAWN.spots;
   SPAWN.world = W; SPAWN.spots = []; SPAWN.pin = null; SPAWN.home = null;
-  if (!W.osmMeta || typeof PERTH_OSM === 'undefined' || !W.edgeGrid) return SPAWN.spots;
+  if (!W.osmMeta || !W.edgeGrid) return SPAWN.spots;
   const o = W.osmMeta.origin;
   for (const [name, area, blurb, a, b] of SPAWN_PERTH) {
     let x, z, pt = null;

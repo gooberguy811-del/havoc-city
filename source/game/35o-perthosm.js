@@ -1,5 +1,6 @@
 // =====================================================================
-//  PERTH 1:1: the real city from OpenStreetMap (35o-perth-osm-data.js). Every road with its name, the river,
+//  THE REAL PERTH from OpenStreetMap, as Perth Metro (Beta) uses it (its data: data/perth-metro.js; the 1:1 Perth map
+//  that this was first written for is gone). Every road with its name, the river,
 //  the ocean and lakes, parks, beaches, golf courses, sports grounds and car parks, the trees, and every building.
 //  The data is one deflated block of varints. Roads, water and the ground are built when the map loads;
 //  buildings stream in around you in tiles (see the PERTH BUILDINGS part below).
@@ -43,7 +44,7 @@ function inflateRaw(src) {
 // ---------- the map data, unpacked once ----------
 // buildings: t type (0 house, 1 flats, 2 shops, 3 offices, 4 industrial, 5 civic, 6 shed), h height, outline in v from off for n points
 // fill: houses along streets the map has no buildings for; ground kinds: 1 park, 2 bush, 3 beach, 4 golf, 5 sports, 6 car park, 7 airfield, 8 wetland, 9 track, 10 industrial
-function perthOSMData(P = PERTH_OSM) { if (P.d) return P.d;
+function perthOSMData(P) { if (P.d) return P.d;
   const s = atob(P.bin), src = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) src[i] = s.charCodeAt(i);
   const buf = inflateRaw(src); let p = 0;
   const u = () => { let v = 0, m = 1, b; do { b = buf[p++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; };
@@ -122,7 +123,7 @@ const OSM_CLS_NAME = ['street', 'road', 'road', 'road', 'highway', 'freeway'];
 
 // ---------- the map ----------
 function genPerthOSM(W, rng, addNode, addEdge) {
-  const P = W.osmMeta = W.id === 'metro' ? PERTH_METRO : PERTH_OSM, D = perthOSMData(P), hw = W.hw, [X0, X1, Z0, Z1] = P.bounds;
+  const P = W.osmMeta = PERTH_METRO, D = perthOSMData(P), hw = W.hw, [X0, X1, Z0, Z1] = P.bounds;
   OSM_MAP.gone = P.gone || (P.gone = new Set());
   OSM_MAP.cache.clear(); OSM_MAP.base.clear(); towerIndex(P);
   W.name = W.id === 'metro' ? 'Perth Metro (Beta)' : 'Perth'; W.style = 'perth'; W.osm = D; W.hideWalls = true;
@@ -279,8 +280,6 @@ function osmSite(W, x, z, w, d, o = {}) {
   if (best) W.osmHide.push(best);
   return best;
 }
-// v36 Perth's coordinates (traced from a picture) onto the real map
-function perthFromV36(x, z) { const [s, th, tx, tz] = PERTH_OSM.fit, px = x / 2.86 + 740, py = z / 2.86 + 590, c = Math.cos(th), sn = Math.sin(th); return [s * (c * px - sn * py) + tx, s * (sn * px + c * py) + tz]; }
 // the nearest point on a road (on its lane), and that road's heading
 function osmSnap(W, x, z, minCls) {
   let best = null, bd = 1e18;
@@ -716,26 +715,6 @@ function osmMapDraw(g, x0, z0, x1, z1, ppm, budget) {
     g.strokeStyle = '#ff9371'; g.stroke(); g.restore();
   }
   return left ? Math.max(made, budget || 1) : made;   // left over: the caller draws again next frame
-}
-// the menu's little map, straight from the data (the full map isn't built until you play it)
-function osmPreview(canvas) {
-  const D = perthOSMData(), P = PERTH_OSM, [X0, X1, Z0, Z1] = P.bounds, g = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
-  g.fillStyle = '#263122'; g.fillRect(0, 0, w, h);
-  const s = Math.min(w / (X1 - X0), h / (Z1 - Z0)) * 1.25, cx = 0, cz = -800;   // a little closer in than the whole map, on the city
-  const im = g.getImageData(0, 0, w, h), d = im.data, wa = D.water, sea = [29, 77, 102], land = [59, 74, 48];
-  for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-    const x = cx + (px - w / 2) / s, z = cz + (py - h / 2) / s, i = clamp(Math.floor((x - X0) / wa.RES), 0, wa.MW - 1), j = clamp(Math.floor((z - Z0) / wa.RES), 0, wa.MH - 1), c = wa.raw[j * wa.MW + i] ? sea : land, o = (py * w + px) * 4;
-    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2];
-  }
-  g.putImageData(im, 0, 0);
-  g.save(); g.translate(w / 2, h / 2); g.scale(s, s); g.translate(-cx, -cz);
-  for (const q of D.G) { if (q.k !== 1 && q.k !== 2 && q.k !== 4) continue; g.fillStyle = '#2f5a35'; g.beginPath(); g.moveTo(q.pts[0], q.pts[1]); for (let k = 2; k < q.pts.length; k += 2) g.lineTo(q.pts[k], q.pts[k + 1]); g.fill(); }
-  g.lineCap = 'round';
-  for (const [minC, col, lw] of [[0, 'rgba(255,178,30,.35)', 1.2], [2, 'rgba(255,178,30,.9)', 2.2], [4, '#ffd27a', 3]]) {
-    g.beginPath(); for (let k = 0; k < D.ne; k++) { const c = D.ef[k] & 7; if (c < minC || (minC === 0 && c >= 2) || (minC === 2 && c >= 4)) continue; g.moveTo(D.nx[D.ea[k]], D.nz[D.ea[k]]); g.lineTo(D.nx[D.eb[k]], D.nz[D.eb[k]]); }
-    g.strokeStyle = col; g.lineWidth = lw / s; g.stroke();
-  }
-  g.restore();
 }
 // is a mapped building / filled-in house cleared away for one of the game's own places?
 function osmBldHidden(W, id) { if (W.termHide && W.termHide.has(id)) return true; const b = W.osm.B.bx, o = id * 4; return osmHidden(W, (b[o] + b[o + 2]) / 2, (b[o + 1] + b[o + 3]) / 2, 4); }

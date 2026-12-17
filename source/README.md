@@ -16,7 +16,7 @@ The game is plain JavaScript and three.js (r128), split into numbered files in `
 | `build.sh` | Builds `out/havoc-city.html` (the claude.ai page) and `out/dbg.html` (with debug hooks) |
 | `release.py` | Makes the published files at the top of the repo: `Havoc-City.html`, `index.html`, `perth-metro.js`, `sw.js`, `manifest.webmanifest`, `version.json` |
 | `tests/` | Playwright test scripts (`run*.js`), one per feature, plus mock multiplayer rooms |
-| `tools/` | Scripts used to find, cut and encode the sounds (`mksnd.py`), draw the app icon (`mkicon.py`), build the Perth map (`map/`) and pack Perth Metro's data (`metro/pack.py`) |
+| `tools/` | Scripts used to find, cut and encode the sounds (`mksnd.py`), draw the app icon (`mkicon.py`), build the old 1:1 Perth map's data (`map/`; that map is no longer in the game) and pack Perth Metro's data (`metro/pack.py`) |
 | `macapp/` | The Mac app: an Electron window that loads the website, with the game built in as an offline fallback |
 
 ## Build

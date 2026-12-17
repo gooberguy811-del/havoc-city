@@ -105,7 +105,7 @@ const rate = async (page, ms = 3000) => {   // drawn frames a second, from the r
   }
   // ---------- the Perth big map on a 2x laptop screen ----------
   {
-    const { page, errs } = await open(browser, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, { map: 'perth', quality: 'low', trafficDensity: 10, pedDensity: 10, police: 'off', time: 'day', weather: 'clear', mode: 'normal', battery: 'off' });
+    const { page, errs } = await open(browser, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, { map: 'metro', quality: 'low', trafficDensity: 10, pedDensity: 10, police: 'off', time: 'day', weather: 'clear', mode: 'normal', battery: 'off' });
     await page.click('#playBtn');
     const t0 = Date.now(); while (Date.now() - t0 < 120000) { if (await page.evaluate(() => !!(window.__havoc.G && window.__havoc.G.player))) break; await sleep(300); }
     ok(await page.evaluate(() => !!(window.__havoc.G && window.__havoc.G.player)), 'Perth starts');
